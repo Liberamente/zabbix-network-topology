@@ -230,6 +230,7 @@ let _renderWrap = null;
 let _tblDocClose = null;
 let _renderNodes = null;
 let _renderEdges = null;
+let _renderDataUrl = null;
 
 // Setzt alle Filter-Felder gemaess Preset.filter und triggert vollen Re-Render.
 // Fehlt ein Feld im Preset → Default-Wert (alle Sev an, keine Gruppen, kein Text,
@@ -243,7 +244,7 @@ function _applyFilterPreset(preset) {
     _filterOfflineOnly = !!f.offline;
     _sortCol           = typeof f.sort === 'string' ? f.sort : 'severity';
     _sortDir           = (f.sortDir === 'asc' || f.sortDir === 'desc') ? f.sortDir : 'desc';
-    if (_renderWrap && _renderNodes) renderTable(_renderWrap, _renderNodes, _renderEdges || []);
+    if (_renderWrap && _renderNodes) renderTable(_renderWrap, _renderNodes, _renderEdges || [], _renderDataUrl);
 }
 
 // Sammelt den aktuellen Filter-State als Preset-filter-Objekt.
@@ -1331,12 +1332,12 @@ function buildTable(nodes, baseUrl, theme) {
     };
 }
 
-export function renderTable(wrap, nodes, edges, dataUrl = window._ntLastData?.url) {
+export function renderTable(wrap, nodes, edges, dataUrl = null) {
     if (window._ntEdgeAnim) { clearInterval(window._ntEdgeAnim); window._ntEdgeAnim = null; }
     if (window._ntCy) { try { window._ntCy.destroy(); } catch (e) {} window._ntCy = null; }
     // Refs fuer _applyFilterPreset() merken — der ruft renderTable() neu mit
     // gleichen Args nach Preset-Anwendung.
-    _renderWrap = wrap; _renderNodes = nodes; _renderEdges = edges;
+    _renderWrap = wrap; _renderNodes = nodes; _renderEdges = edges; _renderDataUrl = dataUrl;
 
     // ── GEISTER MITNEHMEN ──────────────────────────────────────────────────
     //
