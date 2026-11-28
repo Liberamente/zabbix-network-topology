@@ -281,7 +281,7 @@ function switchTab(tab, wrap, nodes, edges, dataUrl) {
     // History-Severities anwenden falls History-Mode aktiv
     applyHistoryOverrides(nodes);
     if      (tab === 'mgmt')   renderManagement(wrap, nodes, edges);
-    else if (tab === 'tree')   renderTable(wrap, nodes, edges);
+    else if (tab === 'tree')   renderTable(wrap, nodes, edges, dataUrl);
     else if (tab === 'geo')    renderGeo(wrap, nodes, edges, dataUrl);
     else if (tab === 'diag')   renderDiag(wrap);
     else if (tab === 'health') renderHealth(wrap, nodes);
