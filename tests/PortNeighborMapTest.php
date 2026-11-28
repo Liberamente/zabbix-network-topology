@@ -36,4 +36,19 @@ foreach ([
     check($map[0]['neighbors'],[]);
 }
 check(PortNeighborMap::attach($ports,'999',$hosts,[$edge]),[]);
+$visible = PortNeighborMap::visibleGraphHosts(
+    [['id'=>'1'],['id'=>'2'],['id'=>'999'],['id'=>'ghost_1']], ['1','2','3']);
+check($visible,[1=>true,2=>true]);
+$mixed = array_replace($edge,['src'=>['lldp','cdp']]);
+$map = PortNeighborMap::attach($ports,'1',$hosts,[$mixed],['501'=>'Gi1/0/5']);
+check($map[0]['neighbors'][0]['edge_confirmed'],true);
+$mixed['ports']['1'] = '501';
+$map = PortNeighborMap::attach($ports,'1',$hosts,[$mixed],['501'=>'Gi1/0/5']);
+check($map[0]['neighbors'],[]);
+$remote = array_replace($edge,['reporters'=>['2']]);
+$map = PortNeighborMap::attach($ports,'1',$hosts,[$remote],['501'=>'Gi1/0/7']);
+check($map[0]['neighbors'][0]['port_mapping'],'unique_ifname');
+$unknownReporter = array_replace($edge,['reporters'=>[]]);
+$map = PortNeighborMap::attach($ports,'1',$hosts,[$unknownReporter],['501'=>'Gi1/0/5']);
+check($map[0]['neighbors'],[]);
 echo "Port neighbor scope and mapping regressions PASS\n";

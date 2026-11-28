@@ -56,6 +56,11 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             $this->jsonResponse(['error'=>'Host not found or not accessible']);
             return;
         }
+        $this->jsonResponse(self::collectForScopedHost($hostid));
+    }
+
+    /** Internal reader. Caller must first authorize the exact monitored host. */
+    public static function collectForScopedHost(string $hostid): array {
         $items = API::Item()->get([
             'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','units','master_itemid','itemid'],
             'selectPreprocessing'=>['type','params'],
@@ -66,13 +71,11 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             'limit'=>self::MAX_ITEMS + 1
         ]);
         if (!is_array($items)) {
-            $this->jsonResponse(['error'=>'Interface data unavailable']);
-            return;
+            return ['error'=>'Interface data unavailable'];
         }
         // Never represent a partial inventory as a complete switch.
         if (count($items) > self::MAX_ITEMS) {
-            $this->jsonResponse(['error'=>'Interface inventory exceeds limit','truncated'=>true]);
-            return;
+            return ['error'=>'Interface inventory exceeds limit','truncated'=>true];
         }
         // A dependent item is accepted only with a visible, enabled,
         // supported SNMP master on the same host. Nested/unknown masters
@@ -115,11 +118,11 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
                 'nt.lldp.local.portdesc','nt.lldp.local.portidsubtype'
             ], true));
         $localMap = LldpPortIdIdentity::localPortMap([$hostid=>[]], $localItems, $now);
-        $this->jsonResponse([
+        return [
             'api_version'=>self::API_VERSION,'hostid'=>$hostid,
             'generated_at'=>$now,'max_age_seconds'=>900,
             'truncated'=>false,'ports'=>PortInventory::build($items,$hostid,$now),
             'lldp_local_port_map'=>(object) ($localMap[$hostid] ?? [])
-        ]);
+        ];
     }
 }
