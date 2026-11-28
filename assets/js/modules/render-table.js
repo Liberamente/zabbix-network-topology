@@ -1331,7 +1331,7 @@ function buildTable(nodes, baseUrl, theme) {
     };
 }
 
-export function renderTable(wrap, nodes, edges) {
+export function renderTable(wrap, nodes, edges, dataUrl = window._ntLastData?.url) {
     if (window._ntEdgeAnim) { clearInterval(window._ntEdgeAnim); window._ntEdgeAnim = null; }
     if (window._ntCy) { try { window._ntCy.destroy(); } catch (e) {} window._ntCy = null; }
     // Refs fuer _applyFilterPreset() merken — der ruft renderTable() neu mit
@@ -1930,7 +1930,7 @@ export function renderTable(wrap, nodes, edges) {
                 const n = realNodes.find(function(x) { return String(x.id) === String(id); });
                 if (!n) return;
                 detailPanel.style.display = 'block';
-                showDetail(detailPanel, n, null);
+                showDetail(detailPanel, n, null, dataUrl, new Map(nodes.map(node => [String(node.id), node.label])));
             });
         });
         // Probleme-Toggle: schiebt Detail-Row mit Einzel-Problemen unter den Host.
@@ -1983,7 +1983,7 @@ export function renderTable(wrap, nodes, edges) {
             // Komplettes Filter-Bar-Rebuild damit die Pill-Disabled-Optik
             // sich aktualisiert. Tabelle wird im rerenderTable() automatisch
             // neu gefilter.
-            renderTable(wrap, nodes, edges);
+            renderTable(wrap, nodes, edges, dataUrl);
         });
     }
     // Multi-Group: Add-Dropdown fuegt ausgewaehlte Gruppe zu _filterGroups,
@@ -1994,13 +1994,13 @@ export function renderTable(wrap, nodes, edges) {
         grpSel.addEventListener('change', function() {
             if (!this.value) return;
             _filterGroups.add(this.value);
-            renderTable(wrap, nodes, edges);
+            renderTable(wrap, nodes, edges, dataUrl);
         });
     }
     filterBar.querySelectorAll('button[data-remove-group]').forEach(function(chip) {
         chip.addEventListener('click', function() {
             _filterGroups.delete(this.dataset.removeGroup);
-            renderTable(wrap, nodes, edges);
+            renderTable(wrap, nodes, edges, dataUrl);
         });
     });
     const search = document.getElementById('nt-table-search');
@@ -2024,7 +2024,7 @@ export function renderTable(wrap, nodes, edges) {
             _tableMode = newMode;
             try { localStorage.setItem(NT_TABLE_MODE_KEY, newMode); } catch (e) {}
             // Komplettes Re-Render damit Filter-Bar/Closures stimmen
-            renderTable(wrap, nodes, edges);
+            renderTable(wrap, nodes, edges, dataUrl);
         });
     });
 
