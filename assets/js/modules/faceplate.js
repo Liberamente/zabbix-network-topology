@@ -13,7 +13,8 @@ export function inventoryUrl(dataUrl, hostid, origin) {
 }
 
 export function portValue(port, key) {
-    const value = port.fields?.[key]?.value;
+    const field = port.fields && port.fields[key];
+    const value = field && field.value;
     return value == null || value === '' ? null : value;
 }
 
@@ -42,7 +43,7 @@ function portCard(port, labels) {
     const oper = portValue(port, 'oper_status');
     const admin = portValue(port, 'admin_status');
     const state = t(stateKeys[oper] || 'faceplate.missing');
-    const name = portValue(port, 'if_name') ?? portValue(port, 'if_descr') ?? t('faceplate.missing');
+    const name = portValue(port, 'if_name') || portValue(port, 'if_descr') || t('faceplate.missing');
     card.appendChild(el('summary', 'cursor:pointer;overflow-wrap:anywhere;color:var(--nt-text);font-weight:600',
         name + ' · #' + String(port.ifindex) + ' · ' + state));
     line(card, t('faceplate.admin'), t(stateKeys[admin] || 'faceplate.missing'));
