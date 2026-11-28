@@ -34,6 +34,7 @@ import { SEV_COL, SEV_LBL, statusLabel, statusColor } from './severity.js';
 import { meta as qualiMeta, QUALITY } from './quality.js';
 import { herstellerVon } from './oui.js';
 import { t } from './i18n.js';
+import { createFaceplate } from './faceplate.js';
 
 // Mapping von Backend-Type-String zu deutschem Label + Emoji-Icon.
 // Die Strings hier müssen mit deviceType() in NetworkTopologyData.php
@@ -101,7 +102,7 @@ export function hideDetail(panel) {
     if (root) root.classList.remove('nt-detail-open');
 }
 
-export function showDetail(panel, d, cy) {
+export function showDetail(panel, d, cy, dataUrl = null) {
     const sc = statusColor(d);
     // GEISTER SIND KEINE HOSTS. Bis hierher wurden sie wie welche behandelt:
     // eine gruene Pille "Normal" fuer ein Geraet, das gar nicht ueberwacht
@@ -578,6 +579,11 @@ export function showDetail(panel, d, cy) {
         fuege(panel, section(t('detail.sec.metrics')), ringBlock);
         metriken.forEach(function(r) { panel.appendChild(r); });
         fuege(panel, extraBlock);
+        if (dataUrl) {
+            const labels = new Map();
+            if (cy) cy.nodes().forEach(n => labels.set(String(n.id()), n.data('label')));
+            fuege(panel, createFaceplate(d.id, dataUrl, labels));
+        }
     }
 
     if (peers.length) {
