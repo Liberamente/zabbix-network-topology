@@ -554,7 +554,7 @@ export function render(wrap, nodes, edges, dataUrl) {
                 applyHighlight(cy, clickedId);
             }
         }
-        showDetail(pnl, e.target.data(), cy);
+        showDetail(pnl, e.target.data(), cy, dataUrl);
     });
 
     cy.on('mouseover', 'node[!isGroup]', function(e) {
