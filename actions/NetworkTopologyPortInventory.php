@@ -6,6 +6,7 @@ namespace Modules\NetworkTopology\Actions;
 
 use API;
 use Modules\NetworkTopology\Topology\PortInventory;
+use Modules\NetworkTopology\Topology\LldpPortIdIdentity;
 
 /** On-demand, read-only interface inventory for one visible monitored host. */
 class NetworkTopologyPortInventory extends NetworkTopologyController {
@@ -55,23 +56,26 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             $this->jsonResponse(['error'=>'Host not found or not accessible']);
             return;
         }
+        $this->jsonResponse(self::collectForScopedHost($hostid));
+    }
+
+    /** Internal reader. Caller must first authorize the exact monitored host. */
+    public static function collectForScopedHost(string $hostid): array {
         $items = API::Item()->get([
             'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','units','master_itemid','itemid'],
             'selectPreprocessing'=>['type','params'],
             'hostids'=>[$hostid], 'monitored'=>true,
             'filter'=>['type'=>[20,18]],
-            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias']],
+            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype']],
             'searchByAny'=>true, 'startSearch'=>true,
             'limit'=>self::MAX_ITEMS + 1
         ]);
         if (!is_array($items)) {
-            $this->jsonResponse(['error'=>'Interface data unavailable']);
-            return;
+            return ['error'=>'Interface data unavailable'];
         }
         // Never represent a partial inventory as a complete switch.
         if (count($items) > self::MAX_ITEMS) {
-            $this->jsonResponse(['error'=>'Interface inventory exceeds limit','truncated'=>true]);
-            return;
+            return ['error'=>'Interface inventory exceeds limit','truncated'=>true];
         }
         // A dependent item is accepted only with a visible, enabled,
         // supported SNMP master on the same host. Nested/unknown masters
@@ -107,10 +111,18 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
         }
         unset($item);
         $now = time();
-        $this->jsonResponse([
+        $localItems = array_filter($items, static fn($item) =>
+            (string) ($item['type'] ?? '') === '20'
+            && in_array($item['key_'] ?? '', [
+                'nt.fdb.ifname','nt.lldp.local.portid',
+                'nt.lldp.local.portdesc','nt.lldp.local.portidsubtype'
+            ], true));
+        $localMap = LldpPortIdIdentity::localPortMap([$hostid=>[]], $localItems, $now);
+        return [
             'api_version'=>self::API_VERSION,'hostid'=>$hostid,
             'generated_at'=>$now,'max_age_seconds'=>900,
-            'truncated'=>false,'ports'=>PortInventory::build($items,$hostid,$now)
-        ]);
+            'truncated'=>false,'ports'=>PortInventory::build($items,$hostid,$now),
+            'lldp_local_port_map'=>(object) ($localMap[$hostid] ?? [])
+        ];
     }
 }

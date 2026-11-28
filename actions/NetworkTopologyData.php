@@ -16,6 +16,7 @@ use Modules\NetworkTopology\Topology\PingOnlyFilter;
 use Modules\NetworkTopology\Topology\AutoWifiEdges;
 use Modules\NetworkTopology\Topology\LldpPortIdFeed;
 use Modules\NetworkTopology\Topology\PortIdPilotScope;
+use Modules\NetworkTopology\Topology\PortNeighborMap;
 use Modules\NetworkTopology\Topology\HostTagParser;
 use Modules\NetworkTopology\Topology\HopScope;
 use Modules\NetworkTopology\Topology\ManualLinks;
@@ -328,6 +329,7 @@ class NetworkTopologyData extends NetworkTopologyController {
             'manual_links' => 'in 0,1',
             // Optional, view-only reachability filter (does not delete hosts).
             'ping_only' => 'in 0,1',
+            'port_inventory_hostid' => 'id',
         ]);
         if (!$ret) $this->setResponse(new CControllerResponseFatal());
         return $ret;
@@ -1216,6 +1218,41 @@ class NetworkTopologyData extends NetworkTopologyController {
         $nodes = $core['nodes'] ?? [];
         $edges = $core['edges'] ?? [];
 
+        // An on-demand port request consumes the same authorized graph,
+        // but must not advance the topology-change baseline or add stale
+        // and manual edges. Do not accept client-supplied edge evidence.
+        $inventoryHost = (string) $this->getInput('port_inventory_hostid', '');
+        if ($inventoryHost !== '' && $inventoryHost !== '0') {
+            if (!$this->throttle('port_inventory', 10, 10)) return;
+            if ((int) $this->getInput('ping_only', 0) === 1) {
+                $filtered = $this->pingOnlyView($nodes, $edges);
+                if ($filtered === null) {
+                    $this->jsonResponse(['error'=>'Current ICMP status unavailable for ping-only view']);
+                    return;
+                }
+                $nodes = $filtered['nodes'];
+                $edges = $filtered['edges'];
+            }
+            $visible = PortNeighborMap::visibleGraphHosts($nodes, $core['scope_hostids'] ?? []);
+            if (!isset($visible[$inventoryHost])) {
+                $this->jsonResponse(['error'=>'Host not found or not accessible']);
+                return;
+            }
+            $inventory = NetworkTopologyPortInventory::collectForScopedHost($inventoryHost);
+            if (!isset($inventory['error'])) {
+                $inventory['ports'] = PortNeighborMap::attach(
+                    $inventory['ports'], $inventoryHost, $visible, $edges,
+                    (array) $inventory['lldp_local_port_map']
+                );
+                $inventory['graph_incomplete'] = $requested_groups > $processed_groups
+                    || !empty($core['edges_truncated'])
+                    || !empty($scope_info['truncated'])
+                    || !empty($scope_info['graph_incomplete']);
+            }
+            $this->jsonResponse($inventory);
+            return;
+        }
+
         // Labels aus den Knoten statt aus dem Host-API-Ergebnis: bei einem
         // Cache-Treffer gibt es Letzteres nicht, und der Knoten traegt
         // dieselbe Beschriftung (NodeBuilder: name, sonst host).
@@ -1414,33 +1451,11 @@ class NetworkTopologyData extends NetworkTopologyController {
         // the next ICMP check, without deleting historical Zabbix records.
         $pingFilter = null;
         if ((int) $this->getInput('ping_only', 0) === 1) {
-            $visibleHostIds = [];
-            foreach ($nodes as $node) {
-                $id = (string) ($node['id'] ?? '');
-                if ($id !== '' && ctype_digit($id)) {
-                    $visibleHostIds[$id] = true;
-                }
-            }
-
-            $icmpItems = [];
-            if ($visibleHostIds) {
-                $icmpItems = API::Item()->get([
-                    'output' => ['hostid', 'key_', 'status', 'state',
-                                 'lastclock', 'lastvalue'],
-                    'hostids' => array_keys($visibleHostIds),
-                    'filter' => ['key_' => ['icmpping']],
-                    'monitored' => true
-                ]);
-            }
-            if (!is_array($icmpItems)) {
-                // Report a source error, never silently show the full graph
-                // or pretend every host is down when Zabbix API is failing.
-                $this->jsonResponse([
-                    'error' => 'Current ICMP status unavailable for ping-only view'
-                ]);
+            $result = $this->pingOnlyView($nodes, $edges);
+            if ($result === null) {
+                $this->jsonResponse(['error'=>'Current ICMP status unavailable for ping-only view']);
                 return;
             }
-            $result = PingOnlyFilter::apply($nodes, $edges, $icmpItems, time());
             $nodes = $result['nodes'];
             $edges = $result['edges'];
             $pingFilter = $result['summary'];
@@ -1527,6 +1542,30 @@ class NetworkTopologyData extends NetworkTopologyController {
                 : (int) round(max(0, memory_get_usage() - $this->mem_vor_kanten) / 1024),
         ]);
         $this->jsonResponseRaw($_payload);
+    }
+
+
+    /** Apply exactly the same live reachability filter to graph and port views. */
+    private function pingOnlyView(array $nodes, array $edges): ?array {
+        $visibleHostIds = [];
+        foreach ($nodes as $node) {
+            $id = (string) ($node['id'] ?? '');
+            if ($id !== '' && ctype_digit($id)) {
+                $visibleHostIds[$id] = true;
+            }
+        }
+
+        $icmpItems = [];
+        if ($visibleHostIds) {
+            $icmpItems = API::Item()->get([
+                'output' => ['hostid', 'key_', 'status', 'state',
+                             'lastclock', 'lastvalue'],
+                'hostids' => array_keys($visibleHostIds),
+                'filter' => ['key_' => ['icmpping']],
+                'monitored' => true
+            ]);
+        }
+        return is_array($icmpItems) ? PingOnlyFilter::apply($nodes, $edges, $icmpItems, time()) : null;
     }
 
     /**
