@@ -34,4 +34,29 @@ $bad = $inventory; $bad['device_identity'] = null;
 check(PhysicalFaceplate::project($bad,[$profile]) === null,'unknown identity generic fallback');
 $bad = $inventory; $bad['ports'][] = array_replace($bad['ports'][0],['ifindex'=>'901']);
 check(PhysicalFaceplate::project($bad,[$profile]) === null,'ambiguous interface generic fallback');
+$profile['id'] = 'fixture-a';
+$tagged = $inventory;
+$tagged['device_identity'] = null;
+$tagged['device_identity_evidence'] = ['partial'=>['sysobjectid'=>$id['sysobjectid']], 'conflict'=>false,'complete'=>null];
+$tagged['faceplate_tags'] = [['tag'=>'nt:faceplate','value'=>'fixture-a']];
+$r = PhysicalFaceplate::project($tagged,[$profile]);
+check($r !== null && $r['recognition'] === 'host_tag','tag fallback with compatible partial identity');
+foreach ([
+    [['tag'=>'nt:faceplate','value'=>'unknown']],
+    [['tag'=>'nt:faceplate','value'=>'fixture-a'],['tag'=>'nt:faceplate','value'=>'fixture-b']],
+    [['tag'=>'nt:faceplate','value'=>'<invalid>']],
+    [], null
+] as $tags) {
+    $bad = $tagged; $bad['faceplate_tags'] = $tags;
+    check(PhysicalFaceplate::project($bad,[$profile]) === null,'reject invalid or unavailable tag');
+}
+$bad = $tagged; $bad['device_identity_evidence']['partial']['model'] = 'Other';
+check(PhysicalFaceplate::project($bad,[$profile]) === null,'partial model contradicts tag');
+$bad = $tagged; $bad['device_identity_evidence']['conflict'] = true;
+check(PhysicalFaceplate::project($bad,[$profile]) === null,'conflicting evidence rejects tag');
+$bad = $tagged; $bad['device_identity_evidence'] = ['partial'=>$id,'complete'=>$id,'conflict'=>false]; $bad['faceplate_tags'] = [];
+check(PhysicalFaceplate::project($bad,[$profile])['recognition'] === 'snmp','automatic recognition unchanged');
+$invalid = $profile; $invalid['validated'] = false;
+check(PhysicalFaceplate::project($tagged,[$invalid]) === null,'unvalidated profile rejected');
+check(PhysicalFaceplate::project($tagged,[$profile,$profile]) === null,'duplicate profile rejected');
 echo "PhysicalFaceplateTest PASS\n";
