@@ -42,4 +42,13 @@ check(PhysicalDeviceIdentity::collect($bad,'100',$now) === null,'conflicting obj
 $bad = $items; $bad[4]['lastclock'] = $now+61;
 check(PhysicalDeviceIdentity::collect($bad,'100',$now) === null,'future sample');
 check(PhysicalDeviceIdentity::collect(array_reverse($items),'100',$now) === $expected,'order independence');
+$wrapped = array_map(static function (array $item): array {
+    $item['snmp_oid'] = 'get[' . $item['snmp_oid'] . ']';
+    return $item;
+}, $items);
+check(PhysicalDeviceIdentity::collect($wrapped,'100',$now) === $expected,'numeric get wrapper');
+foreach (['walk[1.3.6.1.2.1.1.2.0]','get[1.3.6.1.2.1.1.2.0,1.3.6.1.2.1.1.1.0]','get[sysObjectID.0]'] as $oid) {
+    $bad = $wrapped; $bad[0]['snmp_oid'] = $oid;
+    check(PhysicalDeviceIdentity::collect($bad,'100',$now) === null,'reject non-exact OID '.$oid);
+}
 echo "PhysicalDeviceIdentityTest PASS\n";
