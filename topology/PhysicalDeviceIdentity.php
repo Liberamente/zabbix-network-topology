@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\NetworkTopology\Topology;
 
+require_once __DIR__ . '/ItemFreshness.php';
+
 /**
  * Read identity only from fresh, direct SNMP items with explicit numeric OIDs.
  * ENTITY-MIB values must belong to one unambiguous chassis (class 3).
@@ -26,7 +28,7 @@ final class PhysicalDeviceIdentity {
                     || (string) ($item['status'] ?? '') !== '0'
                     || (string) ($item['state'] ?? '') !== '0') continue;
             $clock = (int) ($item['lastclock'] ?? 0);
-            if ($clock <= 0 || $clock > $now + 60 || $now - $clock > $maxAge) continue;
+            if (!ItemFreshness::accepts($item, $now, $maxAge, true)) continue;
             $oid = (string) ($item['snmp_oid'] ?? '');
             if (preg_match('/^get\[(\.?[0-9]+(?:\.[0-9]+)+)\]$/D', $oid, $wrapped)) {
                 $oid = $wrapped[1];
