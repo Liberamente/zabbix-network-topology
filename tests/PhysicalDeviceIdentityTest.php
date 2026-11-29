@@ -59,4 +59,11 @@ $bad = $items; $bad[] = sample($prefix.'13.10','Other');
 check(PhysicalDeviceIdentity::evidence($bad,'100',$now)['conflict'],'conflicting model retained');
 $bad = [$items[0],$items[4]];
 check(PhysicalDeviceIdentity::evidence($bad,'100',$now)['conflict'],'unclassified identity blocks fallback');
+
+$static = $items;
+$static[0] = array_replace($static[0],['lastclock'=>$now-36000,'delay'=>'15m','preprocessing'=>[['type'=>'20','params'=>'12h']]]);
+check(PhysicalDeviceIdentity::collect($static,'100',$now) === $expected,'heartbeat retains static identity');
+$static[0]['lastclock'] = $now-45001;
+check(PhysicalDeviceIdentity::collect($static,'100',$now) === null,'expired heartbeat identity');
+
 echo "PhysicalDeviceIdentityTest PASS\n";
