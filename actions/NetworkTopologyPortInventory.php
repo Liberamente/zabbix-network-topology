@@ -6,6 +6,7 @@ namespace Modules\NetworkTopology\Actions;
 
 use API;
 use Modules\NetworkTopology\Topology\PortInventory;
+use Modules\NetworkTopology\Topology\PhysicalDeviceIdentity;
 use Modules\NetworkTopology\Topology\LldpPortIdIdentity;
 
 /** On-demand, read-only interface inventory for one visible monitored host. */
@@ -62,11 +63,11 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
     /** Internal reader. Caller must first authorize the exact monitored host. */
     public static function collectForScopedHost(string $hostid): array {
         $items = API::Item()->get([
-            'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','units','master_itemid','itemid'],
+            'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','units','master_itemid','itemid','snmp_oid'],
             'selectPreprocessing'=>['type','params'],
             'hostids'=>[$hostid], 'monitored'=>true,
             'filter'=>['type'=>[20,18]],
-            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype']],
+            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype','system.objectid','sysObjectID','entPhysicalClass','entPhysicalHardwareRev','entPhysicalMfgName','entPhysicalModelName','nt.entity.']],
             'searchByAny'=>true, 'startSearch'=>true,
             'limit'=>self::MAX_ITEMS + 1
         ]);
@@ -122,6 +123,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             'api_version'=>self::API_VERSION,'hostid'=>$hostid,
             'generated_at'=>$now,'max_age_seconds'=>900,
             'truncated'=>false,'ports'=>PortInventory::build($items,$hostid,$now),
+            'device_identity'=>PhysicalDeviceIdentity::collect($items,$hostid,$now),
             'lldp_local_port_map'=>(object) ($localMap[$hostid] ?? [])
         ];
     }
