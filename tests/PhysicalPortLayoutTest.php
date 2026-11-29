@@ -38,4 +38,14 @@ $bad = $profile;
 $bad['slots'][1]['row'] = 0;
 check(PhysicalPortLayout::project([],$bad) === null,'duplicate position');
 check(PhysicalPortLayout::project([],[]) === null,'no profile');
+$combo = ['slots'=>[
+    ['id'=>'25','connector'=>'combo','row'=>0,'column'=>0,'if_names'=>['GE25']]
+]];
+$p = port('900','GE25');
+$r = PhysicalPortLayout::project([$p],$combo);
+check($r !== null && count($r['slots']) === 1,'combo is one logical slot');
+check($r['slots'][0]['connector'] === 'combo' && $r['slots'][0]['port'] === $p,'combo retains original telemetry and evidence');
+check(PhysicalPortLayout::project([$p,port('901','GE25')],$combo) === null,'combo rejects duplicate interface');
+$bad = $combo; $bad['slots'][] = ['id'=>'25-sfp','connector'=>'sfp','row'=>1,'column'=>0,'if_names'=>['GE25']];
+check(PhysicalPortLayout::project([$p],$bad) === null,'combo cannot duplicate logical interface across connectors');
 echo "PhysicalPortLayoutTest PASS\n";

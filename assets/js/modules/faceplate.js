@@ -84,7 +84,7 @@ export function physicalSlots(layout, ports) {
     const slots = [];
     for (const s of layout.slots) {
         if (!s || typeof s.id !== 'string' || !s.id || ids.has(s.id) ||
-            !['rj45','sfp','sfp+'].includes(s.connector) ||
+            !['rj45','sfp','sfp+','combo'].includes(s.connector) ||
             !Number.isInteger(s.row) || s.row < 0 || s.row > 7 ||
             !Number.isInteger(s.column) || s.column < 0 || s.column > 95) return null;
         const pos = s.row + ':' + s.column;
@@ -123,7 +123,7 @@ function renderPhysical(layout, ports, labels) {
         const admin = p ? portValue(p,'admin_status') : null;
         const oper = p ? portValue(p,'oper_status') : null;
         const state = !p ? t('faceplate.unmonitored') : admin === 2 ? t('faceplate.admin_disabled') : t(stateKeys[oper] || 'faceplate.missing');
-        const b = el('button','min-width:48px;min-height:44px;padding:4px;border:1px solid var(--nt-line);border-radius:3px;background:var(--nt-surface-2);color:var(--nt-text);font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + s.connector.toUpperCase());
+        const b = el('button','min-width:48px;min-height:44px;padding:4px;border:1px solid var(--nt-line);border-radius:3px;background:var(--nt-surface-2);color:var(--nt-text);font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + (s.connector === 'combo' ? 'RJ45 / SFP' : s.connector.toUpperCase()));
         b.type = 'button';
         b.style.gridRow = String(s.row+1);
         b.style.gridColumn = String(s.column+1);
@@ -132,6 +132,9 @@ function renderPhysical(layout, ports, labels) {
         if (p && admin !== 2 && oper === 1) marker.style.color = 'var(--nt-ok-text, var(--nt-text))';
         if (p && admin !== 2 && oper === 2) marker.style.color = 'var(--nt-crit-text, var(--nt-text))';
         b.appendChild(marker);
+        if (s.connector === 'combo') {
+            b.appendChild(el('div','font-size:10px;color:var(--nt-muted)',t('faceplate.combo_shared')));
+        }
         b.disabled = !p;
         if (p) b.addEventListener('click',() => {
             const card = portCard(p,labels);

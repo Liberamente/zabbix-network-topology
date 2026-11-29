@@ -25,7 +25,7 @@ final class PhysicalPortLayout {
             $col = $slot['column'] ?? null;
             $aliases = $slot['if_names'] ?? null;
             if (!is_string($id) || $id === '' || isset($ids[$id])
-                    || !in_array($kind, ['rj45','sfp','sfp+'], true)
+                    || !in_array($kind, ['rj45','sfp','sfp+','combo'], true)
                     || !is_int($row) || !is_int($col)
                     || $row < 0 || $row > 7 || $col < 0 || $col > 95
                     || isset($positions[$row . ':' . $col])
