@@ -11,6 +11,7 @@ export default {
     'faceplate.loading': "Schnittstellen werden geladen…",
     'faceplate.unavailable': "Portinventar nicht verfügbar",
     'faceplate.physical': "Verifizierte Frontansicht",
+    'faceplate.combo_shared': "Gemeinsamer Port; aktives Medium unbekannt",
     'faceplate.recognition_tag': "Profil durch administratives Host-Tag ausgewählt",
     'faceplate.recognition_snmp': "Profil durch SNMP identifiziert",
     'faceplate.recognition_unknown': "Erkennungsmethode nicht verfügbar",
