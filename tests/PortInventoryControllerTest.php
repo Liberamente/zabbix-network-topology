@@ -34,6 +34,7 @@ namespace {
         public function __construct(private string $kind) {}
         public function get(array $args) {
             API::$calls[] = [$this->kind, $args];
+            if ($this->kind === 'host' && isset($args['selectTags'])) return API::$rows['taghost'] ?? [];
             return API::$rows[$this->kind === 'item' && isset($args['itemids']) ? 'master' : $this->kind] ?? [];
         }
     }
@@ -58,13 +59,24 @@ namespace {
     }
     $probe = new Probe();
     $sample = ['hostid'=>'100','key_'=>'net.if.type[17]','type'=>'20','status'=>'0','state'=>'0','lastvalue'=>'6','lastclock'=>time()];
-    API::$rows = ['group'=>['10'=>['groupid'=>'10']], 'host'=>[['hostid'=>'100']], 'item'=>[$sample]];
+    API::$rows = ['group'=>['10'=>['groupid'=>'10']], 'host'=>[['hostid'=>'100']], 'taghost'=>[['hostid'=>'100','tags'=>[['tag'=>'nt:faceplate','value'=>'fixture-a'],['tag'=>'unrelated','value'=>'private']]]], 'item'=>[$sample]];
     $probe->run();
     check(array_column($probe->response['ports'],'ifindex'),['17'],'visible monitored host');
-    check(array_column(API::$calls,0),['group','host','item'],'API order');
+    check(array_column(API::$calls,0),['group','host','item','host'],'API order');
     check(API::$calls[1][1]['groupids'],['10'],'host group intersection');
     check(API::$calls[2][1]['hostids'],['100'],'single host item scope');
 
+    check(API::$calls[3][1]['hostids'],['100'],'tag query restricted to authorized host');
+    check($probe->response['faceplate_tags'],[['tag'=>'nt:faceplate','value'=>'fixture-a']],'only faceplate tags returned');
+    API::$rows['taghost'] = [['hostid'=>'999','tags'=>[['tag'=>'nt:faceplate','value'=>'fixture-b']]]];
+    $probe->run();
+    check($probe->response['faceplate_tags'],null,'foreign tag response rejected');
+    API::$rows['taghost'] = [];
+    $probe->run();
+    check($probe->response['faceplate_tags'],null,'unavailable tag response fails closed');
+    API::$rows['taghost'] = [['hostid'=>'100','tags'=>[]]];
+    $probe->run();
+    check($probe->response['faceplate_tags'],[],'authorized host without tags');
     check($probe->response['device_identity'],null,'missing chassis data preserves generic inventory');
     check(in_array('snmp_oid',API::$calls[2][1]['output'],true),true,'explicit OID requested');
     $identityItems = [];
