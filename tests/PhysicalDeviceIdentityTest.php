@@ -51,4 +51,12 @@ foreach (['walk[1.3.6.1.2.1.1.2.0]','get[1.3.6.1.2.1.1.2.0,1.3.6.1.2.1.1.1.0]','
     $bad = $wrapped; $bad[0]['snmp_oid'] = $oid;
     check(PhysicalDeviceIdentity::collect($bad,'100',$now) === null,'reject non-exact OID '.$oid);
 }
+$e = PhysicalDeviceIdentity::evidence([$items[0]],'100',$now);
+check(!$e['conflict'] && $e['complete'] === null && $e['partial']['sysobjectid'] === $expected['sysobjectid'],'partial sysobjectid retained');
+$e = PhysicalDeviceIdentity::evidence([],'100',$now);
+check(!$e['conflict'] && $e['partial'] === [] && $e['complete'] === null,'absent identity distinct');
+$bad = $items; $bad[] = sample($prefix.'13.10','Other');
+check(PhysicalDeviceIdentity::evidence($bad,'100',$now)['conflict'],'conflicting model retained');
+$bad = [$items[0],$items[4]];
+check(PhysicalDeviceIdentity::evidence($bad,'100',$now)['conflict'],'unclassified identity blocks fallback');
 echo "PhysicalDeviceIdentityTest PASS\n";
