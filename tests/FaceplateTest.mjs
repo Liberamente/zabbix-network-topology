@@ -66,9 +66,10 @@ for (const patch of [{ifindex:'999'},{ifindex:'200'},{row:-1},{column:96},{conne
     const invalid = {...layout,slots:[layout.slots[0],{...layout.slots[1],...patch}]};
     assert.equal(physicalSlots(invalid,fixture.ports),null);
 }
-fixture.physical_layout = layout;
+fixture.physical_layout = {...layout,recognition:'host_tag'};
 await root.children[0].events.click();
 assert.ok(flatten(root).includes('Verified physical faceplate'));
+assert.ok(flatten(root).includes('Profile selected by administrator host tag'));
 assert.ok(flatten(root).includes('Administratively disabled'));
 assert.ok(flatten(root).includes('Not monitored'));
 const find = (node,predicate) => predicate(node) ? node : node.children.map(c=>find(c,predicate)).find(Boolean);
@@ -77,6 +78,12 @@ assert.ok(slot && slot.events.click);
 slot.events.click();
 const opened = find(root,n=>n.tag==='details' && n.open===true);
 assert.ok(opened && flatten(opened).includes('Synthetic peer'));
+fixture.physical_layout = {...layout,recognition:'snmp'};
+await root.children[0].events.click();
+assert.ok(flatten(root).includes('Profile identified by SNMP'));
+fixture.physical_layout = {...layout,recognition:'unknown'};
+await root.children[0].events.click();
+assert.ok(flatten(root).includes('Recognition method unavailable'));
 fixture.physical_layout = {...layout,slots:[{...layout.slots[0],ifindex:'999'}]};
 await root.children[0].events.click();
 assert.ok(!flatten(root).includes('Verified physical faceplate'));

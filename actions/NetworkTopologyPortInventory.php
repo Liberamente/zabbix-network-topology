@@ -118,12 +118,26 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
                 'nt.fdb.ifname','nt.lldp.local.portid',
                 'nt.lldp.local.portdesc','nt.lldp.local.portidsubtype'
             ], true));
+        $evidence = PhysicalDeviceIdentity::evidence($items, $hostid, $now);
+        $tagHosts = API::Host()->get([
+            'output'=>['hostid'], 'hostids'=>[$hostid],
+            'monitored_hosts'=>true, 'selectTags'=>['tag','value']
+        ]);
+        $tags = null;
+        if (is_array($tagHosts) && count($tagHosts) === 1
+                && (string) ($tagHosts[0]['hostid'] ?? '') === $hostid
+                && is_array($tagHosts[0]['tags'] ?? null)) {
+            $tags = array_values(array_filter($tagHosts[0]['tags'], static fn($tag) =>
+                is_array($tag) && ($tag['tag'] ?? null) === 'nt:faceplate'));
+        }
         $localMap = LldpPortIdIdentity::localPortMap([$hostid=>[]], $localItems, $now);
         return [
             'api_version'=>self::API_VERSION,'hostid'=>$hostid,
             'generated_at'=>$now,'max_age_seconds'=>900,
             'truncated'=>false,'ports'=>PortInventory::build($items,$hostid,$now),
-            'device_identity'=>PhysicalDeviceIdentity::collect($items,$hostid,$now),
+            'device_identity'=>$evidence['complete'],
+            'device_identity_evidence'=>$evidence,
+            'faceplate_tags'=>$tags,
             'lldp_local_port_map'=>(object) ($localMap[$hostid] ?? [])
         ];
     }

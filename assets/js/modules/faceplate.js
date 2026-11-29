@@ -108,6 +108,9 @@ function renderPhysical(layout, ports, labels) {
     if (!slots) return null;
     const root = el('div','margin:8px 0;border:1px solid var(--nt-line);border-radius:5px;padding:6px');
     root.appendChild(el('div','font-weight:600;margin-bottom:5px',t('faceplate.physical')));
+    const recognition = layout.recognition === 'host_tag' ? t('faceplate.recognition_tag') :
+        layout.recognition === 'snmp' ? t('faceplate.recognition_snmp') : t('faceplate.recognition_unknown');
+    root.appendChild(el('div','font-size:11px;color:var(--nt-muted)',recognition));
     const identity = layout.identity || {};
     root.appendChild(el('div','font-size:11px;overflow-wrap:anywhere', [identity.vendor,identity.model,identity.revision].filter(v => typeof v === 'string').join(' ')));
     if (typeof layout.source === 'string') root.appendChild(el('div','font-size:10px;color:var(--nt-muted);overflow-wrap:anywhere',layout.source));
