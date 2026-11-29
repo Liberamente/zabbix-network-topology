@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\NetworkTopology\Topology;
 
+require_once __DIR__ . '/ItemFreshness.php';
+
 /**
  * Read-only inventory of explicitly indexed IF-MIB items.
  * An Ethernet ifType is not proof of a physical connector or its position.
@@ -21,7 +23,8 @@ final class PortInventory {
                         || ((string) ($item['type'] ?? '') === '18'
                             && ($item['snmp_master_verified'] ?? false) === true))) continue;
             $clock = (int) ($item['lastclock'] ?? 0);
-            if ($clock <= 0 || $clock > $now + 60 || $now - $clock > $maxAge) continue;
+            if (!ItemFreshness::accepts($item, $now, $maxAge,
+                    preg_match('/^net\\.if\\.type\\[(?:ifType\\.)?[1-9]\\d*\\]$/D', (string) ($item['key_'] ?? '')) === 1)) continue;
             $key = (string) ($item['key_'] ?? '');
             $value = $item['lastvalue'] ?? null;
             if ($value === null || $value === '') continue;
