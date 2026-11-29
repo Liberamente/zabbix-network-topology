@@ -103,6 +103,36 @@ export function physicalSlots(layout, ports) {
     return slots;
 }
 
+/** Original schematic connector artwork. No HTML strings or external images. */
+function svgNode(tag, attrs) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([key,value]) => node.setAttribute(key,String(value)));
+    return node;
+}
+
+export function connectorGraphic(kind) {
+    if (!['rj45','sfp','sfp+','combo'].includes(kind)) return null;
+    const svg = svgNode('svg',{viewBox:kind === 'combo' ? '0 0 80 32' : '0 0 40 32',
+        width:kind === 'combo' ? 80 : 40,height:32,'aria-hidden':'true',focusable:'false'});
+    function draw(connector, x) {
+        const g = svgNode('g',{transform:'translate(' + x + ' 0)'});
+        g.appendChild(svgNode('rect',{x:2,y:2,width:36,height:28,rx:2,fill:'#242a30',stroke:'#9ba3ab'}));
+        if (connector === 'rj45') {
+            g.appendChild(svgNode('path',{d:'M7 7 H33 V20 H26 V26 H14 V20 H7 Z',fill:'#11161b',stroke:'#737e88'}));
+            for (let i=0;i<8;i++) {
+                g.appendChild(svgNode('path',{d:'M' + (10+i*2.8) + ' 8 v6',stroke:'#c8ab67','stroke-width':1.4}));
+            }
+        } else {
+            g.appendChild(svgNode('rect',{x:6,y:8,width:28,height:16,rx:1,fill:'#11161b',stroke:'#b1bac3'}));
+            g.appendChild(svgNode('rect',{x:10,y:12,width:20,height:8,fill:'#515c66'}));
+        }
+        svg.appendChild(g);
+    }
+    if (kind === 'combo') { draw('rj45',0); draw('sfp',40); }
+    else draw(kind,0);
+    return svg;
+}
+
 function renderPhysical(layout, ports, labels) {
     const slots = physicalSlots(layout, ports);
     if (!slots) return null;
@@ -128,6 +158,12 @@ function renderPhysical(layout, ports, labels) {
         b.style.gridRow = String(s.row+1);
         b.style.gridColumn = String(s.column+1);
         b.style.borderStyle = p ? 'solid' : 'dashed';
+        const graphic = connectorGraphic(s.connector);
+        if (graphic) {
+            graphic.style.display = 'block';
+            graphic.style.margin = '3px auto';
+            b.appendChild(graphic);
+        }
         const marker = el('div','font-weight:600',state);
         if (p && admin !== 2 && oper === 1) marker.style.color = 'var(--nt-ok-text, var(--nt-text))';
         if (p && admin !== 2 && oper === 2) marker.style.color = 'var(--nt-crit-text, var(--nt-text))';
