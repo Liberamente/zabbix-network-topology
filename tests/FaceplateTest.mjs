@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 globalThis.window = { NT_CONFIG: {lang: 'en'}, location: {href: 'https://example.test/zabbix/zabbix.php'} };
-const { inventoryUrl, portValue, createFaceplate } = await import('../assets/js/modules/faceplate.js');
+const { inventoryUrl, portValue, createFaceplate, physicalSlots } = await import('../assets/js/modules/faceplate.js');
 
 const origin = window.location.href;
 const group = new URL(inventoryUrl('zabbix.php?action=network.topology.data&groupids%5B%5D=12&groupids%5B%5D=34&ping_only=1', '99', origin));
@@ -56,6 +56,31 @@ for (const label of ['Ethernet candidates','Link aggregation','VLAN interfaces',
 }
 assert.ok(!rendered.includes('Confirmed edge'));
 assert.equal(root.children[0].disabled,false);
+const layout = {identity:{vendor:'Synthetic',model:'Fixture',revision:'A'},source:'Synthetic source',slots:[
+    {id:'1',connector:'rj45',row:0,column:0,ifindex:'17'},
+    {id:'S1',connector:'sfp+',row:0,column:1,ifindex:null}
+]};
+assert.equal(physicalSlots(layout,fixture.ports)[0].port,fixture.ports[0]);
+assert.equal(physicalSlots(layout,fixture.ports)[1].port,null);
+for (const patch of [{ifindex:'999'},{ifindex:'200'},{row:-1},{column:96},{connector:'unknown'},{id:'1'},{row:0,column:0},{ifindex:'17'}]) {
+    const invalid = {...layout,slots:[layout.slots[0],{...layout.slots[1],...patch}]};
+    assert.equal(physicalSlots(invalid,fixture.ports),null);
+}
+fixture.physical_layout = layout;
+await root.children[0].events.click();
+assert.ok(flatten(root).includes('Verified physical faceplate'));
+assert.ok(flatten(root).includes('Administratively disabled'));
+assert.ok(flatten(root).includes('Not monitored'));
+const find = (node,predicate) => predicate(node) ? node : node.children.map(c=>find(c,predicate)).find(Boolean);
+const slot = find(root,n=>n.tag==='button' && n.textContent==='1 · RJ45');
+assert.ok(slot && slot.events.click);
+slot.events.click();
+const opened = find(root,n=>n.tag==='details' && n.open===true);
+assert.ok(opened && flatten(opened).includes('Synthetic peer'));
+fixture.physical_layout = {...layout,slots:[{...layout.slots[0],ifindex:'999'}]};
+await root.children[0].events.click();
+assert.ok(!flatten(root).includes('Verified physical faceplate'));
+assert.ok(flatten(root).includes('Ethernet candidates'));
 fixture.hostid = '100';
 await root.children[0].events.click();
 assert.ok(flatten(root).includes('Port inventory unavailable'));
