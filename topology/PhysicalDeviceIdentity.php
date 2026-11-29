@@ -21,7 +21,11 @@ final class PhysicalDeviceIdentity {
                     || (string) ($item['state'] ?? '') !== '0') continue;
             $clock = (int) ($item['lastclock'] ?? 0);
             if ($clock <= 0 || $clock > $now + 60 || $now - $clock > $maxAge) continue;
-            $oid = ltrim((string) ($item['snmp_oid'] ?? ''), '.');
+            $oid = (string) ($item['snmp_oid'] ?? '');
+            if (preg_match('/^get\[(\.?[0-9]+(?:\.[0-9]+)+)\]$/D', $oid, $wrapped)) {
+                $oid = $wrapped[1];
+            }
+            $oid = ltrim($oid, '.');
             $value = $item['lastvalue'] ?? null;
             if (!is_string($value) && !is_int($value)) continue;
             $value = trim((string) $value);
