@@ -63,7 +63,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
     /** Internal reader. Caller must first authorize the exact monitored host. */
     public static function collectForScopedHost(string $hostid): array {
         $items = API::Item()->get([
-            'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','units','master_itemid','itemid','snmp_oid'],
+            'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','delay','units','master_itemid','itemid','snmp_oid'],
             'selectPreprocessing'=>['type','params'],
             'hostids'=>[$hostid], 'monitored'=>true,
             'filter'=>['type'=>[20,18]],
