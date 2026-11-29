@@ -61,4 +61,18 @@ $conflict = PortInventory::build([sample('net.if.type[17]',6),sample('ifName[17]
 check(isset($conflict[0]['fields']['if_name']),false);
 $stale = PortInventory::build([sample('net.if.type[17]',6),array_replace($walk,['lastclock'=>$now-901])],'1',$now);
 check(isset($stale[0]['fields']['if_name']),false);
+
+$static = ['lastclock'=>$now-75600,'delay'=>'1h','preprocessing'=>[['type'=>'20','params'=>'1d']]];
+$rows = PortInventory::build([
+    sample('net.if.type[17]',6,$static), sample('ifName[17]','Gi1/0/5'),
+    sample('net.if.in[17]',100,$static), sample('net.if.status[17]',1,$static)
+],'1',$now);
+check($rows[0]['kind'],'ethernet_candidate');
+check(isset($rows[0]['fields']['in_bps']),false);
+check(isset($rows[0]['fields']['oper_status']),false);
+foreach (['lastclock'=>$now-93601,'delay'=>'{$POLL}','preprocessing'=>[['type'=>'20','params'=>'{$HEARTBEAT}']],'state'=>'1','status'=>'1'] as $field=>$value) {
+    $rows = PortInventory::build([sample('net.if.type[17]',6,array_replace($static,[$field=>$value]))],'1',$now);
+    check($rows,[]);
+}
+
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
