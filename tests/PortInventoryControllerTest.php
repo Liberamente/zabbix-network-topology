@@ -39,6 +39,7 @@ namespace {
     }
     require __DIR__ . '/../topology/FdbParser.php';
     require __DIR__ . '/../topology/PortInventory.php';
+    require __DIR__ . '/../topology/PhysicalDeviceIdentity.php';
     require __DIR__ . '/../topology/LldpPortIdIdentity.php';
     require __DIR__ . '/../actions/NetworkTopologyPortInventory.php';
 
@@ -63,6 +64,28 @@ namespace {
     check(array_column(API::$calls,0),['group','host','item'],'API order');
     check(API::$calls[1][1]['groupids'],['10'],'host group intersection');
     check(API::$calls[2][1]['hostids'],['100'],'single host item scope');
+
+    check($probe->response['device_identity'],null,'missing chassis data preserves generic inventory');
+    check(in_array('snmp_oid',API::$calls[2][1]['output'],true),true,'explicit OID requested');
+    $identityItems = [];
+    foreach ([
+        ['system.objectid','1.3.6.1.2.1.1.2.0','1.3.6.1.4.1.32473.1'],
+        ['entPhysicalClass[10]','1.3.6.1.2.1.47.1.1.1.1.5.10','3'],
+        ['entPhysicalHardwareRev[10]','1.3.6.1.2.1.47.1.1.1.1.8.10','A'],
+        ['entPhysicalMfgName[10]','1.3.6.1.2.1.47.1.1.1.1.12.10','Synthetic'],
+        ['entPhysicalModelName[10]','1.3.6.1.2.1.47.1.1.1.1.13.10','Fixture-24']
+    ] as [$key,$oid,$value]) {
+        $identityItems[] = array_replace($sample,['key_'=>$key,'snmp_oid'=>$oid,'lastvalue'=>$value]);
+    }
+    API::$rows['item'] = array_merge([$sample],$identityItems);
+    $probe->run();
+    check($probe->response['device_identity'],['sysobjectid'=>'1.3.6.1.4.1.32473.1','vendor'=>'Synthetic','model'=>'Fixture-24','revision'=>'A'],'authorized chassis identity');
+    check(array_column($probe->response['ports'],'ifindex'),['17'],'identity items do not become interfaces');
+    $identityItems[4]['hostid'] = '999';
+    API::$rows['item'] = array_merge([$sample],$identityItems);
+    $probe->run();
+    check($probe->response['device_identity'],null,'foreign identity excluded');
+    API::$rows['item'] = [$sample];
 
     API::$calls = [];
     API::$rows['host'] = [];
