@@ -17,6 +17,8 @@ use Modules\NetworkTopology\Topology\AutoWifiEdges;
 use Modules\NetworkTopology\Topology\LldpPortIdFeed;
 use Modules\NetworkTopology\Topology\PortIdPilotScope;
 use Modules\NetworkTopology\Topology\PortNeighborMap;
+use Modules\NetworkTopology\Topology\PhysicalFaceplate;
+use Modules\NetworkTopology\Topology\PhysicalModelCatalog;
 use Modules\NetworkTopology\Topology\HostTagParser;
 use Modules\NetworkTopology\Topology\HopScope;
 use Modules\NetworkTopology\Topology\ManualLinks;
@@ -1244,6 +1246,7 @@ class NetworkTopologyData extends NetworkTopologyController {
                     $inventory['ports'], $inventoryHost, $visible, $edges,
                     (array) $inventory['lldp_local_port_map']
                 );
+                $inventory['physical_layout'] = PhysicalFaceplate::project($inventory, PhysicalModelCatalog::profiles());
                 $inventory['graph_incomplete'] = $requested_groups > $processed_groups
                     || !empty($core['edges_truncated'])
                     || !empty($scope_info['truncated'])

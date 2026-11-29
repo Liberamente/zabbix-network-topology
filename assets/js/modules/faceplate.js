@@ -71,6 +71,78 @@ function portCard(port, labels) {
     return card;
 }
 
+
+/** Validate server-supplied geometry and references before rendering any slot. */
+export function physicalSlots(layout, ports) {
+    if (!layout || !Array.isArray(layout.slots) || !layout.slots.length || layout.slots.length > 96) return null;
+    const byIndex = new Map();
+    for (const p of ports) {
+        if (!p || typeof p.ifindex !== 'string' || !/^[1-9][0-9]*$/.test(p.ifindex) || byIndex.has(p.ifindex)) return null;
+        byIndex.set(p.ifindex,p);
+    }
+    const ids = new Set(), positions = new Set(), used = new Set();
+    const slots = [];
+    for (const s of layout.slots) {
+        if (!s || typeof s.id !== 'string' || !s.id || ids.has(s.id) ||
+            !['rj45','sfp','sfp+'].includes(s.connector) ||
+            !Number.isInteger(s.row) || s.row < 0 || s.row > 7 ||
+            !Number.isInteger(s.column) || s.column < 0 || s.column > 95) return null;
+        const pos = s.row + ':' + s.column;
+        if (positions.has(pos)) return null;
+        ids.add(s.id);
+        positions.add(pos);
+        let port = null;
+        if (s.ifindex !== null) {
+            if (typeof s.ifindex !== 'string' || used.has(s.ifindex) || !byIndex.has(s.ifindex)) return null;
+            port = byIndex.get(s.ifindex);
+            if (port.kind !== 'ethernet_candidate') return null;
+            used.add(s.ifindex);
+        }
+        slots.push({id:s.id,connector:s.connector,row:s.row,column:s.column,port});
+    }
+    return slots;
+}
+
+function renderPhysical(layout, ports, labels) {
+    const slots = physicalSlots(layout, ports);
+    if (!slots) return null;
+    const root = el('div','margin:8px 0;border:1px solid var(--nt-line);border-radius:5px;padding:6px');
+    root.appendChild(el('div','font-weight:600;margin-bottom:5px',t('faceplate.physical')));
+    const identity = layout.identity || {};
+    root.appendChild(el('div','font-size:11px;overflow-wrap:anywhere', [identity.vendor,identity.model,identity.revision].filter(v => typeof v === 'string').join(' ')));
+    if (typeof layout.source === 'string') root.appendChild(el('div','font-size:10px;color:var(--nt-muted);overflow-wrap:anywhere',layout.source));
+    const scroll = el('div','overflow-x:auto;padding:5px');
+    const grid = el('div','display:grid;grid-auto-columns: minmax(48px, max-content);grid-auto-rows:auto;gap:4px;width:max-content');
+    const detail = el('div','margin-top:5px');
+    detail.setAttribute('aria-live','polite');
+    slots.forEach(s => {
+        const p = s.port;
+        const admin = p ? portValue(p,'admin_status') : null;
+        const oper = p ? portValue(p,'oper_status') : null;
+        const state = !p ? t('faceplate.unmonitored') : admin === 2 ? t('faceplate.admin_disabled') : t(stateKeys[oper] || 'faceplate.missing');
+        const b = el('button','min-width:48px;min-height:44px;padding:4px;border:1px solid var(--nt-line);border-radius:3px;background:var(--nt-surface-2);color:var(--nt-text);font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + s.connector.toUpperCase());
+        b.type = 'button';
+        b.style.gridRow = String(s.row+1);
+        b.style.gridColumn = String(s.column+1);
+        b.style.borderStyle = p ? 'solid' : 'dashed';
+        const marker = el('div','font-weight:600',state);
+        if (p && admin !== 2 && oper === 1) marker.style.color = 'var(--nt-ok-text, var(--nt-text))';
+        if (p && admin !== 2 && oper === 2) marker.style.color = 'var(--nt-crit-text, var(--nt-text))';
+        b.appendChild(marker);
+        b.disabled = !p;
+        if (p) b.addEventListener('click',() => {
+            const card = portCard(p,labels);
+            card.open = true;
+            detail.replaceChildren(card);
+        });
+        grid.appendChild(b);
+    });
+    scroll.appendChild(grid);
+    root.appendChild(scroll);
+    root.appendChild(detail);
+    return root;
+}
+
 export function createFaceplate(hostid, dataUrl, labels = new Map()) {
     const url = inventoryUrl(dataUrl, hostid, window.location.href);
     if (!url) return null;
@@ -92,6 +164,8 @@ export function createFaceplate(hostid, dataUrl, labels = new Map()) {
             }
             body.replaceChildren(el('div', 'color:var(--nt-muted);font-size:11px;margin-bottom:5px', t('faceplate.generic_hint')));
             if (data.graph_incomplete || data.truncated) body.appendChild(el('div', 'font-weight:600', t('faceplate.incomplete')));
+            const physical = !data.truncated ? renderPhysical(data.physical_layout, data.ports, labels) : null;
+            if (physical) body.appendChild(physical);
             if (!data.ports.length) body.appendChild(el('div', '', t('faceplate.empty')));
             kinds.forEach((kind,i) => {
                 const ports = data.ports.filter(p => (kinds.includes(p.kind) ? p.kind : 'unknown') === kind);
