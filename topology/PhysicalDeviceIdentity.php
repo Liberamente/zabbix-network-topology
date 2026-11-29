@@ -11,6 +11,12 @@ namespace Modules\NetworkTopology\Topology;
  */
 final class PhysicalDeviceIdentity {
     public static function collect(array $items, string $hostid, int $now, int $maxAge = 900): ?array {
+        $evidence = self::evidence($items, $hostid, $now, $maxAge);
+        return $evidence['conflict'] ? null : $evidence['complete'];
+    }
+
+    /** Keep partial and conflicting evidence distinct from absence. */
+    public static function evidence(array $items, string $hostid, int $now, int $maxAge = 900): array {
         $objects = [];
         $entities = [];
         $columns = [5=>'class', 8=>'revision', 12=>'vendor', 13=>'model'];
@@ -37,19 +43,29 @@ final class PhysicalDeviceIdentity {
                 $entities[$m[2]][$columns[(int) $m[1]]][$value] = true;
             }
         }
-        if (count($objects) !== 1) return null;
+        $partial = [];
+        $conflict = count($objects) > 1;
+        if (count($objects) === 1) $partial['sysobjectid'] = (string) array_key_first($objects);
         $chassis = [];
         foreach ($entities as $fields) {
-            if (!isset($fields['class'][3])) continue;
-            if (count($fields['class']) !== 1) return null;
-            $chassis[] = $fields;
+            if (isset($fields['class'][3])) {
+                if (count($fields['class']) !== 1) $conflict = true;
+                $chassis[] = $fields;
+            } elseif (!isset($fields['class'])) {
+                // Unclassified entity evidence cannot establish chassis identity.
+                // Reject tag fallback if a relevant identity field is unresolved.
+                if (isset($fields['vendor']) || isset($fields['model']) || isset($fields['revision'])) $conflict = true;
+            }
         }
-        if (count($chassis) !== 1) return null;
-        $identity = ['sysobjectid'=>(string) array_key_first($objects)];
-        foreach (['vendor','model','revision'] as $field) {
-            if (count($chassis[0][$field] ?? []) !== 1) return null;
-            $identity[$field] = (string) array_key_first($chassis[0][$field]);
+        if (count($chassis) > 1) $conflict = true;
+        if (count($chassis) === 1) {
+            foreach (['vendor','model','revision'] as $field) {
+                $values = $chassis[0][$field] ?? [];
+                if (count($values) > 1) $conflict = true;
+                if (count($values) === 1) $partial[$field] = (string) array_key_first($values);
+            }
         }
-        return $identity;
+        return ['partial'=>$partial, 'conflict'=>$conflict,
+            'complete'=>!$conflict && count($partial) === 4 ? $partial : null];
     }
 }
