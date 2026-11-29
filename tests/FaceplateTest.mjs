@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 globalThis.window = { NT_CONFIG: {lang: 'en'}, location: {href: 'https://example.test/zabbix/zabbix.php'} };
-const { inventoryUrl, portValue, createFaceplate, physicalSlots } = await import('../assets/js/modules/faceplate.js');
+const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic } = await import('../assets/js/modules/faceplate.js');
 
 const origin = window.location.href;
 const group = new URL(inventoryUrl('zabbix.php?action=network.topology.data&groupids%5B%5D=12&groupids%5B%5D=34&ping_only=1', '99', origin));
@@ -21,15 +21,23 @@ assert.equal(portValue({fields:{}},'in_bps'),null);
 assert.equal(portValue({},'in_bps'),null);
 
 class Element {
-    constructor(tag) { this.tag = tag; this.style = {}; this.children = []; this.textContent = ''; this.isConnected = true; this.events = {}; }
+    constructor(tag) { this.tag = tag; this.style = {}; this.children = []; this.textContent = ''; this.isConnected = true; this.events = {}; this.attributes = {}; }
     appendChild(child) { this.children.push(child); return child; }
     replaceChildren(...children) { this.children = children; }
-    setAttribute() {}
+    setAttribute(key, value) { this.attributes[key] = value; }
     addEventListener(name, fn) { this.events[name] = fn; }
     get innerHTML() { throw new Error('Unsafe HTML access'); }
     set innerHTML(_) { throw new Error('Unsafe HTML write'); }
 }
-globalThis.document = {createElement: tag => new Element(tag)};
+globalThis.document = {createElement: tag => new Element(tag), createElementNS: (ns, tag) => { assert.equal(ns, 'http://www.w3.org/2000/svg'); return new Element(tag); }};
+assert.equal(connectorGraphic('invalid'), null);
+for (const kind of ['rj45','sfp','sfp+','combo']) {
+    const svg = connectorGraphic(kind);
+    assert.equal(svg.tag,'svg');
+    assert.equal(svg.attributes['aria-hidden'],'true');
+    assert.equal(svg.children.length,kind === 'combo' ? 2 : 1);
+    assert.equal(svg.children[0].tag,'g');
+}
 const flatten = node => [node.textContent, ...node.children.map(flatten)].join(' ');
 let requests = 0;
 const fixture = {hostid:'99',graph_incomplete:true,ports:[
@@ -85,6 +93,8 @@ fixture.physical_layout = combo;
 await root.children[0].events.click();
 const comboButton = find(root,n=>n.tag==='button' && n.textContent==='1 · RJ45 / SFP');
 assert.ok(comboButton);
+assert.equal(comboButton.children.filter(n=>n.tag==='svg').length,1);
+assert.equal(comboButton.children.find(n=>n.tag==='svg').children.length,2);
 assert.ok(flatten(comboButton).includes('Shared port; active medium unknown'));
 comboButton.events.click();
 assert.ok(flatten(find(root,n=>n.tag==='details' && n.open===true)).includes('Synthetic peer'));
