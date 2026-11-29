@@ -23,6 +23,16 @@ final class PhysicalFaceplate {
         $profile = $selection['profile'];
         $layout = PhysicalPortLayout::project($inventory['ports'], $profile);
         if ($layout === null) return null;
+        if (($profile['tag_only'] ?? false) === true) {
+            // Require every expected interface and reject extra Ethernet
+            // candidates rather than guessing compatibility.
+            foreach ($layout['slots'] as $slot) {
+                if ($slot['port'] === null) return null;
+            }
+            foreach ($layout['unmapped'] as $port) {
+                if (($port['kind'] ?? null) === 'ethernet_candidate') return null;
+            }
+        }
         // Return slot references, not duplicate telemetry or neighbor records.
         $slots = [];
         foreach ($layout['slots'] as $slot) {

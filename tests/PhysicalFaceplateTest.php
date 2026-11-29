@@ -27,7 +27,7 @@ check($r['slots'][1]['ifindex'] === null,'unmonitored slot preserved');
 check($r['unmapped_ifindices'] === ['22'],'unmapped VLAN retained');
 check(!isset($r['slots'][0]['port']),'no duplicate telemetry or neighbors');
 check($inventory === $before,'inventory unchanged');
-check(PhysicalFaceplate::project($inventory,PhysicalModelCatalog::profiles()) === null,'empty runtime catalog generic fallback');
+check(PhysicalFaceplate::project($inventory,PhysicalModelCatalog::profiles()) === null,'unrelated identity generic fallback');
 $bad = $inventory; $bad['truncated'] = true;
 check(PhysicalFaceplate::project($bad,[$profile]) === null,'truncated inventory rejected');
 $bad = $inventory; $bad['device_identity'] = null;
@@ -59,4 +59,43 @@ check(PhysicalFaceplate::project($bad,[$profile])['recognition'] === 'snmp','aut
 $invalid = $profile; $invalid['validated'] = false;
 check(PhysicalFaceplate::project($tagged,[$invalid]) === null,'unvalidated profile rejected');
 check(PhysicalFaceplate::project($tagged,[$profile,$profile]) === null,'duplicate profile rejected');
+
+$catalog = PhysicalModelCatalog::profiles();
+$cudy = ['device_identity_evidence'=>['partial'=>['sysobjectid'=>'1.3.6.1.4.1.27282.1.1'],'complete'=>null,'conflict'=>false],
+    'faceplate_tags'=>[['tag'=>'nt:faceplate','value'=>'cudy-gs2028ps4']],'ports'=>[]];
+for ($n = 1; $n <= 28; $n++) {
+    $cudy['ports'][] = ['ifindex'=>(string)(200+$n),'kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>'GigabitEthernet'.$n],'in_bps'=>['value'=>123]]];
+}
+for ($n = 1; $n <= 8; $n++) {
+    $cudy['ports'][] = ['ifindex'=>(string)(500+$n),'kind'=>'aggregation',
+        'fields'=>['if_name'=>['value'=>'LAG'.$n]]];
+}
+$before = $cudy;
+$r = PhysicalFaceplate::project($cudy,$catalog);
+check($r !== null && $r['recognition'] === 'host_tag','provisional explicit recognition');
+check(count($r['slots']) === 28,'28 logical slots');
+check(array_count_values(array_column($r['slots'],'connector')) === ['rj45'=>24,'combo'=>4],'connector counts');
+check(count(array_unique(array_column($r['slots'],'ifindex'))) === 28,'unique interface references');
+check($r['slots'][24]['ifindex'] === '225','exact combo mapping not index order');
+check(count($r['unmapped_ifindices']) === 8,'LAGs remain unmapped');
+check($cudy === $before && !isset($r['slots'][24]['port']),'no telemetry duplication');
+foreach (['missing_tag','missing_oid','wrong_oid','wrong_model','unknown_revision','conflict','missing_port','wrong_name','extra_ethernet','wrong_kind','duplicate_name'] as $case) {
+    $bad = $cudy;
+    switch ($case) {
+        case 'missing_tag': $bad['faceplate_tags'] = []; break;
+        case 'missing_oid': $bad['device_identity_evidence']['partial'] = []; break;
+        case 'wrong_oid': $bad['device_identity_evidence']['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1'; break;
+        case 'wrong_model': $bad['device_identity_evidence']['partial']['model'] = 'Other'; break;
+        case 'unknown_revision': $bad['device_identity_evidence']['partial']['revision'] = 'A'; break;
+        case 'conflict': $bad['device_identity_evidence']['conflict'] = true; break;
+        case 'missing_port': array_shift($bad['ports']); break;
+        case 'wrong_name': $bad['ports'][0]['fields']['if_name']['value'] = 'Other'; break;
+        case 'extra_ethernet': $bad['ports'][28]['kind'] = 'ethernet_candidate'; break;
+        case 'wrong_kind': $bad['ports'][0]['kind'] = 'aggregation'; break;
+        case 'duplicate_name': $bad['ports'][1]['fields']['if_name']['value'] = 'GigabitEthernet1'; break;
+    }
+    check(PhysicalFaceplate::project($bad,$catalog) === null,'provisional rejects '.$case);
+}
+
 echo "PhysicalFaceplateTest PASS\n";

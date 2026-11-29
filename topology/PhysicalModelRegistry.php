@@ -20,7 +20,7 @@ final class PhysicalModelRegistry {
                 || !is_string($oid) || !preg_match('/^\.?[0-9]+(?:\.[0-9]+)+$/D', $oid)) return null;
         $matches = [];
         foreach ($profiles as $profile) {
-            if (!is_array($profile) || ($profile['validated'] ?? false) !== true) continue;
+            if (!is_array($profile) || ($profile['validated'] ?? false) !== true || ($profile['tag_only'] ?? false) === true) continue;
             $p = $profile['identity'] ?? [];
             if (($p['vendor'] ?? null) !== $vendor || ($p['model'] ?? null) !== $model
                     || ($p['revision'] ?? null) !== $revision
@@ -53,7 +53,15 @@ final class PhysicalModelRegistry {
         if (count($matches) !== 1) return null;
         $profile = $matches[0];
         $identity = $profile['identity'] ?? [];
-        if (self::select($identity, $profiles) !== $profile) return null;
+        if (($profile['tag_only'] ?? false) === true) {
+            // Provisional catalog profiles require an explicit tag and positive
+            // fresh OID evidence. Never pretend that the revision is known.
+            if (($profile['validated'] ?? false) !== false
+                    || !is_string($profile['source'] ?? null) || trim($profile['source']) === ''
+                    || !is_string($identity['sysobjectid'] ?? null)
+                    || !preg_match('/^\.?[0-9]+(?:\.[0-9]+)+$/D', $identity['sysobjectid'])
+                    || !isset($evidence['partial']['sysobjectid'])) return null;
+        } elseif (self::select($identity, $profiles) !== $profile) return null;
         foreach ($evidence['partial'] as $field=>$value) {
             if (!isset($identity[$field]) || !is_string($value)) return null;
             if ($field === 'sysobjectid') {
