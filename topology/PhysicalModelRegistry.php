@@ -31,4 +31,35 @@ final class PhysicalModelRegistry {
         }
         return count($matches) === 1 ? $matches[0] : null;
     }
+
+    /** Select only a catalog-owned profile using direct, authorized host tags. */
+    public static function resolve(array $evidence, array $tags, array $profiles): ?array {
+        if (($evidence['conflict'] ?? true) !== false || !is_array($evidence['partial'] ?? null)) return null;
+        $ids = [];
+        foreach ($tags as $tag) {
+            if (($tag['tag'] ?? null) !== 'nt:faceplate') continue;
+            $value = $tag['value'] ?? null;
+            if (!is_string($value) || !preg_match('/^[a-z0-9][a-z0-9-]{0,79}$/D', $value)) return null;
+            $ids[$value] = true;
+        }
+        if (!$ids) {
+            $profile = self::select($evidence['complete'] ?? [], $profiles);
+            return $profile === null ? null : ['profile'=>$profile,'recognition'=>'snmp'];
+        }
+        if (count($ids) !== 1) return null;
+        $id = (string) array_key_first($ids);
+        $matches = array_values(array_filter($profiles, static fn($p) =>
+            is_array($p) && ($p['id'] ?? null) === $id));
+        if (count($matches) !== 1) return null;
+        $profile = $matches[0];
+        $identity = $profile['identity'] ?? [];
+        if (self::select($identity, $profiles) !== $profile) return null;
+        foreach ($evidence['partial'] as $field=>$value) {
+            if (!isset($identity[$field]) || !is_string($value)) return null;
+            if ($field === 'sysobjectid') {
+                if (ltrim($identity[$field], '.') !== ltrim($value, '.')) return null;
+            } elseif ($identity[$field] !== $value) return null;
+        }
+        return ['profile'=>$profile,'recognition'=>'host_tag'];
+    }
 }
