@@ -17,7 +17,7 @@ zabbix_export:
         - name: Templates/Network devices
       macros:
         - macro: '{$NT.LLDP.LOCAL.INTERVAL}'
-          value: 30m
+          value: 5m
           description: 'Polling interval for local LLDP port tables.'
       items:
         - uuid: 2397610748ce47acb897ec701c6eb860
