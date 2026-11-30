@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\NetworkTopology\Topology;
 
 require_once __DIR__ . '/ItemFreshness.php';
+require_once __DIR__ . '/FdbParser.php';
 require_once __DIR__ . '/HpeStaticTrunkEvidence.php';
 
 /**
@@ -13,6 +14,36 @@ require_once __DIR__ . '/HpeStaticTrunkEvidence.php';
  * Callers must supply visibility-scoped items and host ID.
  */
 final class PortInventory {
+    /** Only explicit standard OIDs; never interpret raw counters as rates. */
+    private const WALK_COLUMNS = [
+        '1.3.6.1.2.1.2.2.1.2'=>['if_descr','nt.if.descr'],
+        '1.3.6.1.2.1.2.2.1.3'=>['if_type','nt.if.type'],
+        '1.3.6.1.2.1.2.2.1.7'=>['admin_status','nt.if.adminstatus'],
+        '1.3.6.1.2.1.2.2.1.8'=>['oper_status','nt.if.operstatus'],
+        '1.3.6.1.2.1.31.1.1.1.1'=>['if_name','nt.if.name'],
+        '1.3.6.1.2.1.31.1.1.1.18'=>['if_alias','nt.if.alias']
+    ];
+
+    private static function readWalk(string $key, string $value, int $clock, array &$ports): bool {
+        if ($key !== 'net.if.walk' && !in_array($key, array_column(self::WALK_COLUMNS,1), true)) return false;
+        foreach (FdbParser::lines($value) as [$oid,$raw]) {
+            if (!preg_match('/^\.?([0-9.]+)\.([1-9][0-9]*)$/D', $oid, $m)) continue;
+            $column = self::WALK_COLUMNS[$m[1]] ?? null;
+            if ($column === null || ($key !== 'net.if.walk' && $key !== $column[1])) continue;
+            $field = $column[0];
+            $v = trim($raw);
+            if ($v === '' || preg_match('/^(No Such (Object|Instance)|End of Mib View|No more variables)/i', $v)) continue;
+            if (in_array($field, ['if_type','admin_status','oper_status'], true)) {
+                if (!preg_match('/^[1-9][0-9]*$/D', $v)) continue;
+                $max = ['if_type'=>2147483647,'admin_status'=>3,'oper_status'=>7][$field];
+                if ((float) $v > $max) continue;
+                $v = (int) $v;
+            }
+            $ports[$m[2]][$field][] = ['value'=>$v,'clock'=>$clock,'key'=>$key];
+        }
+        return true;
+    }
+
     public static function build(array $items, string $hostid, int $now, int $maxAge = 900): array {
         $ports = [];
         $walkNames = [];
@@ -29,6 +60,7 @@ final class PortInventory {
             $key = (string) ($item['key_'] ?? '');
             $value = $item['lastvalue'] ?? null;
             if ($value === null || $value === '') continue;
+            if ((string) $item['type'] === '20' && self::readWalk($key, (string) $value, $clock, $ports)) continue;
             if ($key === 'nt.fdb.ifname' && (string) $item['type'] === '20') {
                 foreach (FdbParser::lines((string) $value) as [$oid,$label]) {
                     if (!preg_match('/^\.?1\.3\.6\.1\.2\.1\.31\.1\.1\.1\.1\.([1-9][0-9]*)$/D', $oid, $m)) continue;
