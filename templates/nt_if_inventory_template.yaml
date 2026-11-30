@@ -1,0 +1,63 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: 7df96b18c230490a9a0a9e2307226338
+      name: Templates/Network devices
+  templates:
+    - uuid: d0fa53f192ef4a13b8a09d7a375b960f
+      template: 'NT - Interface Inventory by SNMP'
+      name: 'NT - Interface Inventory by SNMP'
+      description: |
+        Optional IF-MIB inventory supplement for Network Topology.
+        Link only after checking existing native walks and retention.
+        Reuse existing ifName and ifOperStatus sources; this supplement
+        adds administrative status, descriptions, aliases and unfiltered types.
+        Disable redundant items per host after verifying native coverage.
+        No triggers or topology edge evidence are supplied.
+      groups:
+        - name: Templates/Network devices
+      macros:
+        - macro: '{$NT.IF.INVENTORY.INTERVAL}'
+          value: 5m
+          description: 'Polling interval for inventory walks; keep within freshness limit.'
+      items:
+        - uuid: 082bb925873c450a9cc42b5ce2f8a6de
+          name: 'NT IF-MIB Administrative status'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.7]'
+          key: nt.if.adminstatus
+          delay: '{$NT.IF.INVENTORY.INTERVAL}'
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Raw standard IF-MIB column indexed by ifIndex.'
+        - uuid: c6ac1ca924f34263b1b2e06c8d94a88f
+          name: 'NT IF-MIB Interface description'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.2]'
+          key: nt.if.descr
+          delay: '{$NT.IF.INVENTORY.INTERVAL}'
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Raw standard IF-MIB column indexed by ifIndex.'
+        - uuid: b9e8d3171df84ae9b364f0757d93bc21
+          name: 'NT IF-MIB Interface alias'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.31.1.1.1.18]'
+          key: nt.if.alias
+          delay: '{$NT.IF.INVENTORY.INTERVAL}'
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Raw standard IF-MIB column indexed by ifIndex.'
+        - uuid: 7d2a41ee6ad741ec8525ca1f4b3b0d98
+          name: 'NT IF-MIB Interface type'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.3]'
+          key: nt.if.type
+          delay: '{$NT.IF.INVENTORY.INTERVAL}'
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Raw standard IF-MIB column indexed by ifIndex.'
