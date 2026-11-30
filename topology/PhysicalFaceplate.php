@@ -43,6 +43,7 @@ final class PhysicalFaceplate {
         }
         return ['identity'=>$profile['identity'],
             'recognition'=>$selection['recognition'],
+            'validated'=>($profile['validated'] ?? false) === true,
             'source'=>$profile['source'],'slots'=>$slots,
             'unmapped_ifindices'=>array_column($layout['unmapped'],'ifindex')];
     }
