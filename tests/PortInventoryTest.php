@@ -114,4 +114,32 @@ $bad = $hpe;
 $bad[] = $hpe[14];
 check(PortInventory::build($bad,'1',$now)[4]['kind'],'unknown');
 
+// Native and dedicated IF-MIB walks use exact OIDs and preserve provenance.
+$native = sample('net.if.walk', implode("\n", [
+    '.1.3.6.1.2.1.2.2.1.3.17 = INTEGER: 6',
+    '.1.3.6.1.2.1.2.2.1.7.17 = INTEGER: 2',
+    '.1.3.6.1.2.1.2.2.1.8.17 = INTEGER: 2',
+    '.1.3.6.1.2.1.2.2.1.2.17 = STRING: "Synthetic interface"',
+    '.1.3.6.1.2.1.31.1.1.1.18.17 = STRING: "Synthetic alias"',
+    '.1.3.6.1.2.1.31.1.1.1.1.17 = STRING: "GE17"',
+    '.1.3.6.1.2.1.31.1.1.1.6.17 = Counter64: 12345',
+    '.1.3.6.1.2.1.2.2.1.3.501 = INTEGER: 161',
+    '.1.3.6.1.2.1.2.2.1.7.99 = INTEGER: 7',
+    '.1.3.6.1.2.1.2.2.1.2.98 = No Such Instance currently exists at this OID'
+]));
+$rows = PortInventory::build([$native],'1',$now);
+check(array_column($rows,'ifindex'),['17','501']);
+check(array_column($rows,'kind'),['ethernet_candidate','aggregation']);
+check($rows[0]['fields']['admin_status']['value'],2);
+check($rows[0]['fields']['if_alias']['value'],'Synthetic alias');
+check($rows[0]['fields']['if_descr']['value'],'Synthetic interface');
+check($rows[0]['fields']['if_name']['key'],'net.if.walk');
+check(isset($rows[0]['fields']['in_bps']),false);
+$dedicated = sample('nt.if.adminstatus', ".1.3.6.1.2.1.2.2.1.7.17 = INTEGER: 1\n.1.3.6.1.2.1.2.2.1.3.99 = INTEGER: 6");
+$rows = PortInventory::build([$native,$dedicated],'1',$now);
+check(array_column($rows,'ifindex'),['17','501']);
+check(isset($rows[0]['fields']['admin_status']),false);
+foreach (['hostid'=>'2','lastclock'=>$now-901,'status'=>'1','state'=>'1','type'=>'18'] as $field=>$value) {
+    check(PortInventory::build([array_replace($native,[$field=>$value])],'1',$now),[]);
+}
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
