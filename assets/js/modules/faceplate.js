@@ -239,7 +239,7 @@ function renderInventoryList(ports, labels, initialTable = false) {
     toggle.type='button';controls.appendChild(toggle);
     const reset=el('button','padding:4px',t('faceplate.reset'));reset.type='button';controls.appendChild(reset);
     const count=el('div','font-size:11px;color:var(--nt-muted);margin:5px 0');count.setAttribute('aria-live','polite');
-    const content=el('div','overflow:auto;max-height:60vh');
+    const content=el('div','overflow:auto;max-height:60vh;height:auto');
     root.appendChild(controls);root.appendChild(count);root.appendChild(content);
     let table=initialTable,sortColumn=-1,sortDirection=1;
     const sortKeys=['if_name','kind','if_alias','admin_status','oper_status','speed_bps','in_bps','out_bps','members','neighbors'];
@@ -283,7 +283,7 @@ function renderInventoryList(ports, labels, initialTable = false) {
             const members=Array.isArray(p.members)&&p.members.length?p.members.join(', '):p.aggregation_ifindex?'#'+p.aggregation_ifindex:null;
             const peers=Array.isArray(p.neighbors)?p.neighbors.map(n=>(labels.get(String(n.hostid))||String(n.hostid))+' ('+t(n.edge_confirmed===true?'faceplate.confirmed':'faceplate.unconfirmed')+')').join(', '):'';
             const vals=[t(kindKeys[kinds.indexOf(p.kind)]||'faceplate.unknown'),valueLabel(portValue(p,'if_alias')),t(stateKeys[portValue(p,'admin_status')]||'faceplate.missing'),t(stateKeys[portValue(p,'oper_status')]||'faceplate.missing'),...['speed_bps','in_bps','out_bps'].map(k=>valueLabel(portValue(p,k),'bps')),valueLabel(members),peers||t('faceplate.no_neighbors')];
-            vals.forEach((v,i)=>{const cell=el('td','padding:4px;overflow-wrap:anywhere');if(i===2)cell.appendChild(stateMarker(portValue(p,'admin_status'),null,String(v)));else if(i===3)cell.appendChild(stateMarker(portValue(p,'admin_status'),portValue(p,'oper_status'),String(v)));else cell.textContent=String(v);tr.appendChild(cell);});tbody.appendChild(tr);
+            vals.forEach((v,i)=>{const cell=el('td','padding:4px;overflow-wrap:anywhere');if(i===2)cell.appendChild(stateMarker(portValue(p,'admin_status'),portValue(p,'admin_status')===1?1:null,String(v)));else if(i===3)cell.appendChild(stateMarker(portValue(p,'admin_status'),portValue(p,'oper_status'),String(v)));else cell.textContent=String(v);tr.appendChild(cell);});tbody.appendChild(tr);
         }
         grid.appendChild(tbody);content.appendChild(grid);content.appendChild(detail);
     }
