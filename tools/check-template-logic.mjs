@@ -258,6 +258,27 @@ for (const [key, oid] of localSpecs) {
         true);
 }
 
+// Optional IF-MIB inventory supplement: check actual exported item definitions.
+const inventoryTemplate = readFileSync(join(ROOT, 'templates', 'nt_if_inventory_template.yaml'), 'utf8');
+check('IF-MIB supplement Zabbix version', inventoryTemplate.includes("version: '7.0'"), true);
+check('IF-MIB supplement has no triggers or LLD', !/^\s*(triggers|discovery_rules):/m.test(inventoryTemplate), true);
+const inventoryBlocks = inventoryTemplate.split(/(?=^ {8}- uuid: )/m).slice(1);
+const inventorySpecs = [
+    ['nt.if.adminstatus','1.3.6.1.2.1.2.2.1.7'],
+    ['nt.if.descr','1.3.6.1.2.1.2.2.1.2'],
+    ['nt.if.alias','1.3.6.1.2.1.31.1.1.1.18'],
+    ['nt.if.type','1.3.6.1.2.1.2.2.1.3']
+];
+check('IF-MIB supplement has exactly four items', inventoryBlocks.length, inventorySpecs.length);
+for (const [key,oid] of inventorySpecs) {
+    const matches = inventoryBlocks.filter(b => b.split('\n').some(l => l.trim() === 'key: ' + key));
+    check(key + ': unique item', matches.length, 1);
+    if (matches.length !== 1) continue;
+    const block = matches[0];
+    check(key + ': exact walk', block.includes("snmp_oid: 'walk[" + oid + "]'"), true);
+    check(key + ': SNMP text with retained sample', ['type: SNMP_AGENT','value_type: TEXT','history: 1d',"trends: '0'","delay: '{$NT.IF.INVENTORY.INTERVAL}'"].every(v => block.includes(v)), true);
+}
+
 if (failures > 0) {
     console.log(`\ncheck-template-logic: ${failures} Fehler.`);
     process.exit(1);
