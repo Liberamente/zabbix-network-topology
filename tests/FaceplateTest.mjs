@@ -64,7 +64,7 @@ for (const label of ['Ethernet candidates','Link aggregation','VLAN interfaces',
 }
 assert.ok(!rendered.includes('Confirmed edge'));
 assert.equal(root.children[0].disabled,false);
-const layout = {identity:{vendor:'Synthetic',model:'Fixture',revision:'A'},source:'Synthetic source',slots:[
+const layout = {validated:true,identity:{vendor:'Synthetic',model:'Fixture',revision:'A'},source:'Synthetic source',slots:[
     {id:'1',connector:'rj45',row:0,column:0,ifindex:'17'},
     {id:'S1',connector:'sfp+',row:0,column:1,ifindex:null}
 ]};
@@ -101,6 +101,12 @@ assert.ok(flatten(find(root,n=>n.tag==='details' && n.open===true)).includes('Sy
 fixture.physical_layout = {...layout,recognition:'snmp'};
 await root.children[0].events.click();
 assert.ok(flatten(root).includes('Profile identified by SNMP'));
+for (const validated of [false,undefined,'true']) {
+    fixture.physical_layout = {...layout,validated,recognition:'host_tag'};
+    await root.children[0].events.click();
+    assert.ok(flatten(root).includes('Provisional physical faceplate'));
+    assert.ok(!flatten(root).includes('Verified physical faceplate'));
+}
 fixture.physical_layout = {...layout,recognition:'unknown'};
 await root.children[0].events.click();
 assert.ok(flatten(root).includes('Recognition method unavailable'));
