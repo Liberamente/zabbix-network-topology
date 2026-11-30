@@ -180,6 +180,61 @@ final class HpeStaticTrunkEvidence
         return $trusted;
     }
 
+    /**
+     * Classify the complete local set of static trunk interfaces for inventory.
+     * This is not a group-to-label mapping or proof of a physical cable.
+     */
+    public static function inventoryLabels(array $items, array $ports, string $hostid, int $now): array
+    {
+        $walks = [];
+        foreach ($items as $item) {
+            $key = (string) ($item['key_'] ?? '');
+            if ((string) ($item['hostid'] ?? '') !== $hostid
+                    || (string) ($item['type'] ?? '') !== '20'
+                    || !in_array($key, ['nt.hpe.trunk.group','nt.hpe.trunk.type'], true)
+                    || !self::fresh($item, $now)) continue;
+            if (isset($walks[$key])) return [];
+            $walks[$key] = (string) ($item['lastvalue'] ?? '');
+        }
+        if (!isset($walks['nt.hpe.trunk.group'], $walks['nt.hpe.trunk.type'])) return [];
+        $groups = self::column($walks['nt.hpe.trunk.group'], self::GROUP_OID);
+        $types = self::column($walks['nt.hpe.trunk.type'], self::TYPE_OID);
+        if (!$groups || !$types || array_diff_key($groups,$types) || array_diff_key($types,$groups)) return [];
+        $byIndex = [];
+        $names = [];
+        $labels = [];
+        foreach ($ports as $port) {
+            $idx = (string) ($port['ifindex'] ?? '');
+            $name = strtolower(trim((string) ($port['fields']['if_name']['value'] ?? '')));
+            if ($idx === '' || isset($byIndex[$idx])) return [];
+            $byIndex[$idx] = $port;
+            if ($name !== '') $names[$name][] = $idx;
+            if (preg_match('/^trk([1-9][0-9]*)$/D', $name, $m)) {
+                if (isset($labels[$name]) || ($port['fields']['if_type']['value'] ?? null) !== 54) return [];
+                $labels[$name] = $idx;
+            }
+        }
+        $members = [];
+        foreach ($groups as $idx => $gid) {
+            if ($gid === 0) continue;
+            $port = $byIndex[$idx] ?? [];
+            $name = strtolower(trim((string) ($port['fields']['if_name']['value'] ?? '')));
+            if ($gid < 1 || $gid > 65535 || ($types[$idx] ?? null) !== 1
+                    || ($port['kind'] ?? '') !== 'ethernet_candidate'
+                    || $name === '' || count($names[$name] ?? []) !== 1
+                    || preg_match('/^trk[1-9][0-9]*$/D',$name)) return [];
+            $members[$gid][] = $idx;
+        }
+        if (!$members || count($members) > 32 || count($labels) !== count($members)) return [];
+        foreach ($members as $group) {
+            if (count($group) < 2 || count($group) > 64) return [];
+        }
+        for ($n = 1; $n <= count($members); $n++) {
+            if (!isset($labels['trk'.$n])) return [];
+        }
+        return array_fill_keys(array_values($labels), true);
+    }
+
     private static function column(string $walk, string $oidPrefix): ?array
     {
         $result = [];
