@@ -18,6 +18,8 @@ export default {
     'faceplate.close': "Close",
     'faceplate.faceplate': "Faceplate",
     'faceplate.no_profile': "No physical profile available; use the interface table.",
+    'faceplate.reset': "Reset filters",
+    'faceplate.members_unknown': "Membership not determined",
     'faceplate.load': "Load port inventory",
     'faceplate.reload': "Reload port inventory",
     'faceplate.loading': "Loading interfaces…",

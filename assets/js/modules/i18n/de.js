@@ -23,6 +23,8 @@ export default {
     'faceplate.close': "Schließen",
     'faceplate.faceplate': "Frontansicht",
     'faceplate.no_profile': "Kein physisches Profil verfügbar; bitte Schnittstellentabelle verwenden.",
+    'faceplate.reset': "Filter zurücksetzen",
+    'faceplate.members_unknown': "Mitgliedschaft nicht ermittelt",
     'faceplate.load': "Portinventar laden",
     'faceplate.reload': "Portinventar neu laden",
     'faceplate.loading': "Schnittstellen werden geladen…",

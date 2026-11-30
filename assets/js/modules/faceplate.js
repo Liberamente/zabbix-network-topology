@@ -38,6 +38,21 @@ function line(parent, label, value) {
     parent.appendChild(row);
 }
 
+export function portState(admin, oper) {
+    if (admin === 2) return 'disabled';
+    if (oper === 1) return 'up';
+    if (oper === 2) return 'down';
+    return 'unknown';
+}
+const stateColors={up:'#239b56',down:'#778493',unknown:'#b8860b',disabled:'#64748b'};
+function stateMarker(admin,oper,label) {
+    const key=portState(admin,oper);
+    const marker=el('span','display:inline-flex;align-items:center;gap:4px;white-space:normal');
+    const led=el('span','display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:'+stateColors[key]+';border:1px solid currentColor');
+    led.setAttribute('aria-hidden','true');
+    marker.appendChild(led);marker.appendChild(el('span','',label));
+    return marker;
+}
 function portCard(port, labels) {
     const card = el('details', 'border:1px solid var(--nt-line);border-radius:4px;padding:5px;background:var(--nt-surface-2);font-size:11px;min-width:0');
     const oper = portValue(port, 'oper_status');
@@ -55,6 +70,7 @@ function portCard(port, labels) {
         ['in_discards_ps','faceplate.in_discards','ps'],['out_discards_ps','faceplate.out_discards','ps']]
         .forEach(([key,label,unit]) => line(card,t(label),valueLabel(portValue(port,key),unit)));
     if (Array.isArray(port.members) && port.members.length) line(card,t('faceplate.members'),port.members.map(String).join(', '));
+    else if (port.kind === 'aggregation') line(card,t('faceplate.members'),t('faceplate.members_unknown'));
     if (port.aggregation_ifindex) line(card,t('faceplate.parent_lag'),'#' + String(port.aggregation_ifindex));
     if (port.membership_evidence && port.membership_evidence.key) line(card,t('faceplate.evidence'),String(port.membership_evidence.key));
     card.appendChild(el('div', 'font-weight:600;margin-top:5px', t('faceplate.neighbors')));
@@ -147,16 +163,17 @@ function renderPhysical(layout, ports, labels) {
     const identity = layout.identity || {};
     root.appendChild(el('div','font-size:11px;overflow-wrap:anywhere', [identity.vendor,identity.model,identity.revision].filter(v => typeof v === 'string').join(' ')));
     if (typeof layout.source === 'string') root.appendChild(el('div','font-size:10px;color:var(--nt-muted);overflow-wrap:anywhere',layout.source));
-    const scroll = el('div','overflow-x:auto;padding:5px');
-    const grid = el('div','display:grid;grid-auto-columns: minmax(48px, max-content);grid-auto-rows:auto;gap:4px;width:max-content');
+    const scroll = el('div','overflow-x:auto;overflow-y:hidden;height:auto;max-height:none;padding:10px;background:#242a30;border-radius:5px');
+    const grid = el('div','display:grid;grid-auto-columns:minmax(56px,max-content);grid-auto-rows:max-content;gap:6px;width:max-content;align-items:stretch');
     const detail = el('div','margin-top:5px');
     detail.setAttribute('aria-live','polite');
+    const buttons=[];
     slots.forEach(s => {
         const p = s.port;
         const admin = p ? portValue(p,'admin_status') : null;
         const oper = p ? portValue(p,'oper_status') : null;
         const state = !p ? t('faceplate.unmonitored') : admin === 2 ? t('faceplate.admin_disabled') : t(stateKeys[oper] || 'faceplate.missing');
-        const b = el('button','min-width:48px;min-height:44px;padding:4px;border:1px solid var(--nt-line);border-radius:3px;background:var(--nt-surface-2);color:var(--nt-text);font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + (s.connector === 'combo' ? 'RJ45 / SFP' : s.connector.toUpperCase()));
+        const b = el('button','display:flex;flex-direction:column;align-items:center;justify-content:flex-start;box-sizing:border-box;min-width:56px;min-height:100px;height:auto;max-height:none;line-height:1.35;white-space:normal;overflow:visible;padding:6px;border:1px solid #718096;border-radius:4px;background:#303842;color:#f8fafc;font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + (s.connector === 'combo' ? 'RJ45 / SFP' : s.connector.toUpperCase()));
         b.type = 'button';
         b.style.gridRow = String(s.row+1);
         b.style.gridColumn = String(s.column+1);
@@ -167,15 +184,15 @@ function renderPhysical(layout, ports, labels) {
             graphic.style.margin = '3px auto';
             b.appendChild(graphic);
         }
-        const marker = el('div','font-weight:600',state);
-        if (p && admin !== 2 && oper === 1) marker.style.color = 'var(--nt-ok-text, var(--nt-text))';
-        if (p && admin === 1 && oper === 2) marker.style.color = 'var(--nt-crit-text, var(--nt-text))';
+        const marker = stateMarker(admin,oper,state);
         b.appendChild(marker);
         if (s.connector === 'combo') {
-            b.appendChild(el('div','font-size:10px;color:var(--nt-muted)',t('faceplate.combo_shared')));
+            b.appendChild(el('div','font-size:10px;color:#cbd5e1;max-width:100px',t('faceplate.combo_shared')));
         }
         b.disabled = !p;
+        b.setAttribute('aria-pressed','false');buttons.push(b);
         if (p) b.addEventListener('click',() => {
+            buttons.forEach(other=>{other.setAttribute('aria-pressed',String(other===b));other.style.outline=other===b?'2px solid #60a5fa':'none';});
             const card = portCard(p,labels);
             card.open = true;
             detail.replaceChildren(card);
@@ -184,7 +201,9 @@ function renderPhysical(layout, ports, labels) {
     });
     scroll.appendChild(grid);
     root.appendChild(scroll);
-    root.appendChild(detail);
+    const legend=el('div','display:flex;flex-wrap:wrap;gap:14px;padding:8px 0');
+    [[1,1,'faceplate.up'],[1,2,'faceplate.down'],[null,null,'faceplate.missing'],[2,null,'faceplate.admin_disabled']].forEach(([a,o,k])=>legend.appendChild(stateMarker(a,o,t(k))));
+    root.appendChild(legend);root.appendChild(detail);
     return root;
 }
 
@@ -218,12 +237,25 @@ function renderInventoryList(ports, labels, initialTable = false) {
     const oper=select('faceplate.oper',[['','faceplate.all_oper'],...stateKeys.slice(1).map((k,i)=>[String(i+1),k]),['missing','faceplate.missing']]);
     const toggle=el('button','padding:4px;border:1px solid var(--nt-line);background:var(--nt-surface-2);color:var(--nt-text)',t(initialTable?'faceplate.cards':'faceplate.table'));
     toggle.type='button';controls.appendChild(toggle);
+    const reset=el('button','padding:4px',t('faceplate.reset'));reset.type='button';controls.appendChild(reset);
     const count=el('div','font-size:11px;color:var(--nt-muted);margin:5px 0');count.setAttribute('aria-live','polite');
-    const content=el('div','overflow-x:auto');
+    const content=el('div','overflow:auto;max-height:60vh;height:auto');
     root.appendChild(controls);root.appendChild(count);root.appendChild(content);
-    let table=initialTable;
+    let table=initialTable,sortColumn=-1,sortDirection=1;
+    const sortKeys=['if_name','kind','if_alias','admin_status','oper_status','speed_bps','in_bps','out_bps','members','neighbors'];
+    function sortValue(p,key) {
+        if(key==='kind') return p.kind;
+        if(key==='members') return Array.isArray(p.members)?p.members.length:p.aggregation_ifindex?1:null;
+        if(key==='neighbors') return Array.isArray(p.neighbors)?p.neighbors.length:0;
+        return portValue(p,key);
+    }
     function draw() {
         const rows=filterInventory(ports,input.value,kind.value,admin.value,oper.value,labels);
+        if(sortColumn>=0) rows.sort((a,b)=>{
+            const x=sortValue(a,sortKeys[sortColumn]),y=sortValue(b,sortKeys[sortColumn]);
+            if(x==null||y==null) return x==null?(y==null?0:1):-1;
+            return sortDirection*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true}));
+        });
         count.textContent=String(rows.length)+' / '+String(ports.length);
         content.replaceChildren();
         if (!rows.length) {content.appendChild(el('div','',t('faceplate.no_matches')));return;}
@@ -240,7 +272,7 @@ function renderInventoryList(ports, labels, initialTable = false) {
         const grid=el('table','width:100%;border-collapse:collapse;font-size:11px;text-align:left');
         const headings=['faceplate.interface','faceplate.kind','faceplate.alias','faceplate.admin','faceplate.oper','faceplate.speed','faceplate.in','faceplate.out','faceplate.members','faceplate.neighbors'];
         const head=el('thead',''), hr=el('tr','');
-        headings.forEach(k=>{const th=el('th','padding:5px;border-bottom:1px solid var(--nt-line)',t(k));th.setAttribute('scope','col');hr.appendChild(th);});
+        headings.forEach((k,i)=>{const th=el('th','position:sticky;top:0;z-index:1;background:var(--nt-surface);padding:5px;border-bottom:1px solid var(--nt-line)');th.setAttribute('scope','col');th.setAttribute('aria-sort',sortColumn===i?(sortDirection===1?'ascending':'descending'):'none');const b=el('button','padding:2px;white-space:normal',t(k)+(sortColumn===i?(sortDirection===1?' ↑':' ↓'):''));b.type='button';b.addEventListener('click',()=>{sortDirection=sortColumn===i?-sortDirection:1;sortColumn=i;draw();});th.appendChild(b);hr.appendChild(th);});
         head.appendChild(hr);grid.appendChild(head);
         const tbody=el('tbody','');const detail=el('div','margin-top:5px');
         for (const p of rows) {
@@ -249,12 +281,13 @@ function renderInventoryList(ports, labels, initialTable = false) {
             const b=el('button','cursor:pointer;color:var(--nt-text);background:var(--nt-surface-2);border:1px solid var(--nt-line)',String(portValue(p,'if_name')||portValue(p,'if_descr')||'')+' #'+p.ifindex);
             b.type='button';b.addEventListener('click',()=>{const card=portCard(p,labels);card.open=true;detail.replaceChildren(card);});td.appendChild(b);tr.appendChild(td);
             const members=Array.isArray(p.members)&&p.members.length?p.members.join(', '):p.aggregation_ifindex?'#'+p.aggregation_ifindex:null;
-            const peers=Array.isArray(p.neighbors)?p.neighbors.map(n=>labels.get(String(n.hostid))||String(n.hostid)).join(', '):'';
+            const peers=Array.isArray(p.neighbors)?p.neighbors.map(n=>(labels.get(String(n.hostid))||String(n.hostid))+' ('+t(n.edge_confirmed===true?'faceplate.confirmed':'faceplate.unconfirmed')+')').join(', '):'';
             const vals=[t(kindKeys[kinds.indexOf(p.kind)]||'faceplate.unknown'),valueLabel(portValue(p,'if_alias')),t(stateKeys[portValue(p,'admin_status')]||'faceplate.missing'),t(stateKeys[portValue(p,'oper_status')]||'faceplate.missing'),...['speed_bps','in_bps','out_bps'].map(k=>valueLabel(portValue(p,k),'bps')),valueLabel(members),peers||t('faceplate.no_neighbors')];
-            vals.forEach(v=>tr.appendChild(el('td','padding:4px;overflow-wrap:anywhere',String(v))));tbody.appendChild(tr);
+            vals.forEach((v,i)=>{const cell=el('td','padding:4px;overflow-wrap:anywhere');if(i===2)cell.appendChild(stateMarker(portValue(p,'admin_status'),portValue(p,'admin_status')===1?1:null,String(v)));else if(i===3)cell.appendChild(stateMarker(portValue(p,'admin_status'),portValue(p,'oper_status'),String(v)));else cell.textContent=String(v);tr.appendChild(cell);});tbody.appendChild(tr);
         }
         grid.appendChild(tbody);content.appendChild(grid);content.appendChild(detail);
     }
+    reset.addEventListener('click',()=>{input.value='';kind.value='';admin.value='';oper.value='';sortColumn=-1;sortDirection=1;draw();});
     input.addEventListener('input',draw);[kind,admin,oper].forEach(s=>s.addEventListener('change',draw));
     toggle.addEventListener('click',()=>{table=!table;toggle.textContent=t(table?'faceplate.cards':'faceplate.table');draw();});
     draw();return root;
@@ -275,6 +308,7 @@ export function createFaceplate(hostid, dataUrl, labels = new Map()) {
         if (button.disabled) return;
         const dialog = el('dialog','box-sizing:border-box;width:min(1240px,96vw);height:min(820px,90vh);max-width:96vw;max-height:94vh;min-width:0;min-height:0;resize:both;overflow:auto;padding:0;border:1px solid var(--nt-line);border-radius:8px;background:var(--nt-surface);color:var(--nt-text);box-shadow:0 12px 48px #0005');
         dialog.setAttribute('aria-label',t('faceplate.inventory'));
+        dialog.style.margin='auto';
         const header=el('div','position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:var(--nt-surface);border-bottom:1px solid var(--nt-line)');
         header.appendChild(el('strong','flex:1;overflow-wrap:anywhere',t('faceplate.inventory')+' — '+(labels.get(String(hostid))||String(hostid))));
         const maximize=el('button','padding:5px',t('faceplate.maximize'));maximize.type='button';
