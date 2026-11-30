@@ -6,6 +6,17 @@
 // Neue Strings IMMER in de.js UND en.js eintragen — fehlt ein Key in einer
 // Sprache, faellt t() auf Englisch und dann auf den Key selbst zurueck.
 export default {
+    'faceplate.search': "Schnittstellen suchen",
+    'faceplate.kind': "Schnittstellentyp",
+    'faceplate.all_kinds': "Alle Typen",
+    'faceplate.all_admin': "Alle administrativen Zustände",
+    'faceplate.all_oper': "Alle Betriebszustände",
+    'faceplate.table': "Tabellenansicht",
+    'faceplate.cards': "Kartenansicht",
+    'faceplate.no_matches': "Keine passenden Schnittstellen",
+    'faceplate.interface': "Schnittstelle",
+    'faceplate.members': "LAG-Mitglieder / ifIndex",
+    'faceplate.parent_lag': "Übergeordnete LAG",
     'faceplate.load': "Portinventar laden",
     'faceplate.reload': "Portinventar neu laden",
     'faceplate.loading': "Schnittstellen werden geladen…",
