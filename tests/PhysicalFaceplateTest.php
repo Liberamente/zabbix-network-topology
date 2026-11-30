@@ -22,6 +22,7 @@ $inventory = ['device_identity'=>$id,'ports'=>[
 $before = $inventory;
 $r = PhysicalFaceplate::project($inventory,[$profile]);
 check($r !== null,'valid model projected');
+check($r['validated'] === true,'validated profile status');
 check($r['slots'][0]['ifindex'] === '900','explicit interface reference');
 check($r['slots'][1]['ifindex'] === null,'unmonitored slot preserved');
 check($r['unmapped_ifindices'] === ['22'],'unmapped VLAN retained');
@@ -74,6 +75,7 @@ for ($n = 1; $n <= 8; $n++) {
 $before = $cudy;
 $r = PhysicalFaceplate::project($cudy,$catalog);
 check($r !== null && $r['recognition'] === 'host_tag','provisional explicit recognition');
+check($r['validated'] === false,'provisional profile status');
 check(count($r['slots']) === 28,'28 logical slots');
 check(array_count_values(array_column($r['slots'],'connector')) === ['rj45'=>24,'combo'=>4],'connector counts');
 check(count(array_unique(array_column($r['slots'],'ifindex'))) === 28,'unique interface references');

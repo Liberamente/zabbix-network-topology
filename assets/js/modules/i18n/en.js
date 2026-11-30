@@ -6,6 +6,7 @@ export default {
     'faceplate.loading': "Loading interfaces…",
     'faceplate.unavailable': "Port inventory unavailable",
     'faceplate.physical': "Verified physical faceplate",
+    'faceplate.provisional': "Provisional physical faceplate — schematic layout",
     'faceplate.combo_shared': "Shared port; active medium unknown",
     'faceplate.recognition_tag': "Profile selected by administrator host tag",
     'faceplate.recognition_snmp': "Profile identified by SNMP",
