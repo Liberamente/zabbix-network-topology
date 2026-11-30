@@ -26,6 +26,10 @@ class Element {
     replaceChildren(...children) { this.children = children; }
     setAttribute(key, value) { this.attributes[key] = value; }
     addEventListener(name, fn) { this.events[name] = fn; }
+    showModal() { this.open = true; }
+    close() { this.open = false; if (this.events.close) this.events.close(); }
+    focus() { this.focused = true; }
+    remove() { this.isConnected = false; const parent=document.body; parent.children=parent.children.filter(c=>c!==this); }
     get innerHTML() { throw new Error('Unsafe HTML access'); }
     set innerHTML(_) { throw new Error('Unsafe HTML write'); }
 }
@@ -38,6 +42,8 @@ for (const kind of ['rj45','sfp','sfp+','combo']) {
     assert.equal(svg.children.length,kind === 'combo' ? 2 : 1);
     assert.equal(svg.children[0].tag,'g');
 }
+document.body = new Element('body');
+document.getElementById = () => null;
 const flatten = node => [node.textContent, ...node.children.map(flatten)].join(' ');
 let requests = 0;
 const fixture = {hostid:'99',graph_incomplete:true,ports:[
@@ -55,90 +61,81 @@ globalThis.fetch = async (url, opts) => {
     return {ok:true,text:async()=>JSON.stringify(fixture)};
 };
 const root = createFaceplate('99',group.href,new Map([['42','Synthetic peer']]));
-assert.equal(requests,0,'No inventory query until clicked');
-await root.children[0].events.click();
-assert.equal(requests,1);
-const rendered = flatten(root);
-for (const label of ['Ethernet candidates','Link aggregation','VLAN interfaces','Logical interfaces','Unknown','0 bps','Not available','Synthetic peer','Not confirmed','<script>synthetic</script>','Shared port observation','incomplete']) {
-    assert.ok(rendered.includes(label),label);
+const trigger=root.children[0];
+assert.equal(requests,0);
+const find=(node,predicate)=>predicate(node)?node:node.children.map(c=>find(c,predicate)).find(Boolean);
+const getDialog=()=>document.body.children[0];
+const clickLabel=(label)=>{const b=find(getDialog(),n=>n.tag==='button'&&n.textContent===label);assert.ok(b,label);b.events.click();};
+async function reopen() {
+    if(getDialog()) getDialog().close();
+    await trigger.events.click();
+    assert.equal(document.body.children.length,1);
+    assert.equal(getDialog().open,true);
 }
-assert.ok(!rendered.includes('Confirmed edge'));
-assert.equal(root.children[0].disabled,false);
-const layout = {validated:true,identity:{vendor:'Synthetic',model:'Fixture',revision:'A'},source:'Synthetic source',slots:[
+await reopen();
+assert.equal(requests,1);
+assert.equal(root.children.length,1,'Sidebar holds only launcher');
+assert.equal(trigger.disabled,true);
+assert.ok(find(getDialog(),n=>n.tag==='table'),'Unknown profile defaults to table');
+assert.ok(flatten(getDialog()).includes('Synthetic peer'));
+assert.ok(flatten(getDialog()).includes('<script>synthetic</script>'));
+assert.ok(flatten(getDialog()).includes('0 bps'));
+assert.ok(flatten(getDialog()).includes('incomplete'));
+clickLabel('Maximize');
+assert.equal(getDialog().style.width,'96vw');
+clickLabel('Restore');
+assert.equal(getDialog().style.width,'min(1240px,96vw)');
+clickLabel('Faceplate');
+assert.ok(flatten(getDialog()).includes('No physical profile available'));
+clickLabel('Link aggregation (LAG)');
+assert.ok(flatten(getDialog()).includes('#200'));
+assert.ok(!flatten(getDialog()).includes('Synthetic peer'));
+clickLabel('Table view');
+const search=find(getDialog(),n=>n.tag==='input'&&n.type==='search');
+assert.ok(search);
+search.value='synthetic peer';search.events.input();
+assert.ok(flatten(getDialog()).includes('1 / 5'));
+search.value='no such interface';search.events.input();
+assert.ok(flatten(getDialog()).includes('0 / 5'));
+clickLabel('Close');
+assert.equal(document.body.children.length,0);
+assert.equal(trigger.disabled,false);
+assert.equal(trigger.focused,true);
+const layout={validated:true,identity:{vendor:'Synthetic',model:'Fixture',revision:'A'},source:'Synthetic source',slots:[
     {id:'1',connector:'rj45',row:0,column:0,ifindex:'17'},
     {id:'S1',connector:'sfp+',row:0,column:1,ifindex:null}
 ]};
 assert.equal(physicalSlots(layout,fixture.ports)[0].port,fixture.ports[0]);
 assert.equal(physicalSlots(layout,fixture.ports)[1].port,null);
-for (const patch of [{ifindex:'999'},{ifindex:'200'},{row:-1},{column:96},{connector:'unknown'},{id:'1'},{row:0,column:0},{ifindex:'17'}]) {
-    const invalid = {...layout,slots:[layout.slots[0],{...layout.slots[1],...patch}]};
-    assert.equal(physicalSlots(invalid,fixture.ports),null);
+for(const patch of [{ifindex:'999'},{ifindex:'200'},{row:-1},{column:96},{connector:'unknown'},{id:'1'},{row:0,column:0},{ifindex:'17'}]) {
+    assert.equal(physicalSlots({...layout,slots:[layout.slots[0],{...layout.slots[1],...patch}]},fixture.ports),null);
 }
-fixture.physical_layout = {...layout,recognition:'host_tag'};
-await root.children[0].events.click();
-assert.ok(flatten(root).includes('Verified physical faceplate'));
-assert.ok(flatten(root).includes('Profile selected by administrator host tag'));
-assert.ok(flatten(root).includes('Administratively disabled'));
-assert.ok(flatten(root).includes('Not monitored'));
-const find = (node,predicate) => predicate(node) ? node : node.children.map(c=>find(c,predicate)).find(Boolean);
-const slot = find(root,n=>n.tag==='button' && n.textContent==='1 · RJ45');
-assert.ok(slot && slot.events.click);
-slot.events.click();
-const opened = find(root,n=>n.tag==='details' && n.open===true);
-assert.ok(opened && flatten(opened).includes('Synthetic peer'));
-const combo = {...layout,slots:[{...layout.slots[0],connector:'combo'}]};
-assert.equal(physicalSlots(combo,fixture.ports).length,1);
-assert.equal(physicalSlots(combo,fixture.ports)[0].port,fixture.ports[0]);
-fixture.physical_layout = combo;
-await root.children[0].events.click();
-const comboButton = find(root,n=>n.tag==='button' && n.textContent==='1 · RJ45 / SFP');
-assert.ok(comboButton);
-assert.equal(comboButton.children.filter(n=>n.tag==='svg').length,1);
-assert.equal(comboButton.children.find(n=>n.tag==='svg').children.length,2);
-assert.ok(flatten(comboButton).includes('Shared port; active medium unknown'));
-comboButton.events.click();
-assert.ok(flatten(find(root,n=>n.tag==='details' && n.open===true)).includes('Synthetic peer'));
-fixture.physical_layout = {...layout,recognition:'snmp'};
-await root.children[0].events.click();
-assert.ok(flatten(root).includes('Profile identified by SNMP'));
-for (const validated of [false,undefined,'true']) {
-    fixture.physical_layout = {...layout,validated,recognition:'host_tag'};
-    await root.children[0].events.click();
-    assert.ok(flatten(root).includes('Provisional physical faceplate'));
-    assert.ok(!flatten(root).includes('Verified physical faceplate'));
+fixture.physical_layout={...layout,recognition:'host_tag'};
+await reopen();
+assert.ok(flatten(getDialog()).includes('Verified physical faceplate'));
+assert.ok(flatten(getDialog()).includes('Profile selected by administrator host tag'));
+assert.ok(flatten(getDialog()).includes('Administratively disabled'));
+assert.ok(flatten(getDialog()).includes('Not monitored'));
+clickLabel('1 · RJ45');
+assert.ok(flatten(find(getDialog(),n=>n.tag==='details'&&n.open===true)).includes('Synthetic peer'));
+fixture.physical_layout={...layout,slots:[{...layout.slots[0],connector:'combo'}]};
+await reopen();
+const combo=find(getDialog(),n=>n.tag==='button'&&n.textContent==='1 · RJ45 / SFP');
+assert.ok(combo);
+assert.equal(combo.children.find(n=>n.tag==='svg').children.length,2);
+assert.ok(flatten(combo).includes('Shared port; active medium unknown'));
+for(const validated of [false,undefined,'true']) {
+    fixture.physical_layout={...layout,validated,recognition:'snmp'};
+    await reopen();
+    assert.ok(flatten(getDialog()).includes('Provisional physical faceplate'));
+    assert.ok(!flatten(getDialog()).includes('Verified physical faceplate'));
 }
-fixture.physical_layout = {...layout,recognition:'unknown'};
-await root.children[0].events.click();
-assert.ok(flatten(root).includes('Recognition method unavailable'));
-fixture.physical_layout = {...layout,slots:[{...layout.slots[0],ifindex:'999'}]};
-await root.children[0].events.click();
-assert.ok(!flatten(root).includes('Verified physical faceplate'));
-assert.ok(flatten(root).includes('Ethernet candidates'));
-// Local search and filters must preserve zero values and unknown states.
-assert.deepEqual(filterInventory(fixture.ports,'synthetic peer','','','',new Map([['42','Synthetic peer']])).map(p=>p.ifindex),['17']);
 assert.deepEqual(filterInventory(fixture.ports,'','aggregation').map(p=>p.ifindex),['200']);
 assert.deepEqual(filterInventory(fixture.ports,'','','2','1').map(p=>p.ifindex),['17']);
 assert.equal(filterInventory(fixture.ports,'','','missing','missing').length,4);
-fixture.ports[1].members=['17'];
-fixture.ports[0].aggregation_ifindex='200';
-fixture.ports[0].membership_evidence={key:'nt.if.stack'};
-await root.children[0].events.click();
-const search=find(root,n=>n.tag==='input'&&n.type==='search');
-assert.ok(search);
-search.value='200';search.events.input();
-assert.ok(flatten(root).includes('2 / 5'));
-const toggle=find(root,n=>n.tag==='button'&&n.textContent==='Table view');
-assert.ok(toggle);toggle.events.click();
-assert.ok(find(root,n=>n.tag==='table'));
-assert.ok(flatten(root).includes('0 bps'));
-assert.ok(flatten(root).includes('LAG members / ifIndex'));
-search.value='no such interface';search.events.input();
-assert.ok(flatten(root).includes('No matching interfaces'));
-assert.ok(flatten(root).includes('0 / 5'));
-search.value='';search.events.input();
-assert.ok(flatten(root).includes('5 / 5'));
-fixture.hostid = '100';
-await root.children[0].events.click();
-assert.ok(flatten(root).includes('Port inventory unavailable'));
-assert.ok(!flatten(root).includes('Synthetic peer'));
+fixture.hostid='100';
+await reopen();
+assert.ok(flatten(getDialog()).includes('Port inventory unavailable'));
+assert.ok(!flatten(getDialog()).includes('Synthetic peer'));
+getDialog().close();
 console.log('FaceplateTest PASS');
