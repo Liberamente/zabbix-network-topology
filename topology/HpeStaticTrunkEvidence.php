@@ -200,6 +200,15 @@ final class HpeStaticTrunkEvidence
         $groups = self::column($walks['nt.hpe.trunk.group'], self::GROUP_OID);
         $types = self::column($walks['nt.hpe.trunk.type'], self::TYPE_OID);
         if (!$groups || !$types || array_diff_key($groups,$types) || array_diff_key($types,$groups)) return [];
+        // Mixed static/IEEE configurations need exact local ifStack correlation.
+        // Keep the existing homogeneous static-set path unchanged.
+        foreach ($ports as $port) {
+            $name = trim((string) ($port['fields']['if_name']['value'] ?? ''));
+            if (preg_match('/^Trk[1-9][0-9]*$/iD', $name)
+                    && ($port['fields']['if_type']['value'] ?? null) === 161) {
+                return self::mixedInventoryLabels($items, $ports, $hostid, $now, $groups, $types);
+            }
+        }
         $byIndex = [];
         $names = [];
         $labels = [];
@@ -233,6 +242,102 @@ final class HpeStaticTrunkEvidence
             if (!isset($labels['trk'.$n])) return [];
         }
         return array_fill_keys(array_values($labels), true);
+    }
+
+    /** Match static and IEEE groups by exact active member sets, never by ID offset. */
+    private static function mixedInventoryLabels(
+        array $items, array $ports, string $hostid, int $now, array $groups, array $types
+    ): array {
+        $byIndex = [];
+        $names = [];
+        $labels = [];
+        $hasStatic = false;
+        foreach ($ports as $port) {
+            $idx = (string) ($port['ifindex'] ?? '');
+            $name = strtolower(trim((string) ($port['fields']['if_name']['value'] ?? '')));
+            if (!preg_match('/^[1-9][0-9]*$/D', $idx) || isset($byIndex[$idx])) return [];
+            $byIndex[$idx] = $port;
+            if ($name !== '') $names[$name][] = $idx;
+            if (preg_match('/^trk[1-9][0-9]*$/D', $name)) {
+                $type = $port['fields']['if_type']['value'] ?? null;
+                if (isset($labels[$name]) || !in_array($type, [54,161], true)) return [];
+                $labels[$name] = $idx;
+                if ($type === 54) $hasStatic = true;
+            }
+        }
+        if (!$hasStatic || count($labels) < 2 || count($labels) > 32) return [];
+        $members = [];
+        $groupTypes = [];
+        foreach ($groups as $idx => $gid) {
+            if ($gid === 0) continue;
+            $port = $byIndex[$idx] ?? [];
+            $name = strtolower(trim((string) ($port['fields']['if_name']['value'] ?? '')));
+            $type = $types[$idx] ?? null;
+            if ($gid < 1 || $gid > 65535 || !in_array($type,[1,4],true)
+                    || ($port['kind'] ?? '') !== 'ethernet_candidate'
+                    || $name === '' || count($names[$name] ?? []) !== 1
+                    || preg_match('/^trk[1-9][0-9]*$/D',$name)) return [];
+            if (isset($groupTypes[$gid]) && $groupTypes[$gid] !== $type) return [];
+            $groupTypes[$gid] = $type;
+            $members[$gid][(string) $idx] = true;
+        }
+        if (count($members) !== count($labels)) return [];
+        foreach ($members as $set) {
+            if (count($set) < 2 || count($set) > 64) return [];
+        }
+        $walk = null;
+        foreach ($items as $item) {
+            if ((string) ($item['hostid'] ?? '') !== $hostid
+                    || ($item['key_'] ?? '') !== 'nt.if.stack'
+                    || (string) ($item['type'] ?? '') !== '20'
+                    || !self::fresh($item,$now)) continue;
+            if ($walk !== null) return [];
+            $walk = (string) ($item['lastvalue'] ?? '');
+        }
+        if ($walk === null || $walk === '') return [];
+        $parents = array_fill_keys(array_values($labels), true);
+        $sets = [];
+        $seen = [];
+        $owners = [];
+        foreach (FdbParser::lines($walk) as [$oid,$value]) {
+            if (!preg_match('/^\.?1\.3\.6\.1\.2\.1\.31\.1\.2\.1\.3\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/D',$oid,$m)) return [];
+            $higher = $m[1]; $lower = $m[2];
+            if ($higher === '0' || $lower === '0') continue;
+            if (!isset($parents[$higher])) {
+                // A competing known IEEE aggregator makes the member ambiguous.
+                if (trim((string) $value) === '1'
+                        && ($byIndex[$higher]['fields']['if_type']['value'] ?? null) === 161
+                        && ($byIndex[$lower]['kind'] ?? '') === 'ethernet_candidate') {
+                    $owners[$lower][$higher] = true;
+                }
+                continue;
+            }
+            if (isset($seen[$higher][$lower])) return [];
+            $seen[$higher][$lower] = true;
+            if (trim((string) $value) !== '1') continue;
+            if ($higher === $lower || ($byIndex[$lower]['kind'] ?? '') !== 'ethernet_candidate') return [];
+            $sets[$higher][$lower] = true;
+            $owners[$lower][$higher] = true;
+        }
+        $used = [];
+        $result = [];
+        foreach ($labels as $idx) {
+            $set = $sets[$idx] ?? [];
+            if (!$set) return [];
+            foreach ($set as $lower => $_) {
+                if (count($owners[$lower] ?? []) !== 1) return [];
+            }
+            $type = $byIndex[$idx]['fields']['if_type']['value'];
+            $matches = [];
+            foreach ($members as $gid => $group) {
+                if ($groupTypes[$gid] !== ($type === 54 ? 1 : 4)) continue;
+                if (count($set) === count($group) && !array_diff_key($set,$group)) $matches[] = $gid;
+            }
+            if (count($matches) !== 1 || isset($used[$matches[0]])) return [];
+            $used[$matches[0]] = true;
+            if ($type === 54) $result[$idx] = true;
+        }
+        return count($used) === count($members) ? $result : [];
     }
 
     private static function column(string $walk, string $oidPrefix): ?array
