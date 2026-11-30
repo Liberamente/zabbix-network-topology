@@ -67,7 +67,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             'selectPreprocessing'=>['type','params'],
             'hostids'=>[$hostid], 'monitored'=>true,
             'filter'=>['type'=>[20,18]],
-            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.if.','nt.hpe.trunk.group','nt.hpe.trunk.type','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype','system.objectid','sysObjectID','entPhysicalClass','entPhysicalHardwareRev','entPhysicalMfgName','entPhysicalModelName','nt.entity.','system.hw.model','system.hw.version']],
+            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.if.','nt.lag.attached','nt.hpe.trunk.group','nt.hpe.trunk.type','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype','system.objectid','sysObjectID','entPhysicalClass','entPhysicalHardwareRev','entPhysicalMfgName','entPhysicalModelName','nt.entity.','system.hw.model','system.hw.version']],
             'searchByAny'=>true, 'startSearch'=>true,
             'limit'=>self::MAX_ITEMS + 1
         ]);
