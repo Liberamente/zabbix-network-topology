@@ -8,8 +8,8 @@ zabbix_export:
       template: 'NT - LAG Stack by SNMP'
       name: 'NT - LAG Stack by SNMP'
       description: |
-        Optional active IF-MIB stack relationships for Network Topology.
-        Link only to devices supporting ifStackStatus after an approved pilot.
+        Optional IF-MIB stack and IEEE aggregation evidence for Network Topology.
+        Link only after an approved pilot. Empty walks do not establish membership.
         Stack evidence is not evidence of physical cables or LACP negotiation.
         No triggers or modifications to official templates.
       groups:
@@ -29,3 +29,13 @@ zabbix_export:
           trends: '0'
           value_type: TEXT
           description: 'Raw ifStackStatus rows indexed by higher and lower ifIndex.'
+        - uuid: 2b9f4680dcf44cae8c2e0dba9f1f8a63
+          name: 'NT IEEE LAG attached aggregator'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.2.840.10006.300.43.1.2.1.1.13]'
+          key: nt.lag.attached
+          delay: '{$NT.LAG.STACK.INTERVAL}'
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Raw dot3adAggPortAttachedAggID evidence; zero means unattached. Backend use requires verified index semantics.'
