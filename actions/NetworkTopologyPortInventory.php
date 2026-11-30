@@ -130,7 +130,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             $tags = array_values(array_filter($tagHosts[0]['tags'], static fn($tag) =>
                 is_array($tag) && ($tag['tag'] ?? null) === 'nt:faceplate'));
         }
-        $localMap = LldpPortIdIdentity::localPortMap([$hostid=>[]], $localItems, $now);
+        $localMap = LldpPortIdIdentity::localPortMap([$hostid=>[]], $localItems, $now, true);
         return [
             'api_version'=>self::API_VERSION,'hostid'=>$hostid,
             'generated_at'=>$now,'max_age_seconds'=>900,

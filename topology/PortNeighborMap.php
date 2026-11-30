@@ -65,7 +65,8 @@ final class PortNeighborMap {
             // LLDP index. Require explicit mapping on an LLDP reporter.
             if ($lldp && !$reporters && $match !== 'lldp_portid') continue;
             if ($lldp && $reporter && $mapped === '' && $match !== 'lldp_portid') continue;
-            if ($label === '' || ctype_digit($label) || count($names[$label] ?? []) !== 1) continue;
+            // Numeric interface names are valid only with explicit local LLDP mapping.
+            if ($label === '' || (ctype_digit($label) && $mapped === '') || count($names[$label] ?? []) !== 1) continue;
             $i = $names[$label][0];
             $verified = ($edge['confirmed'] ?? false) === true
                 && (bool) array_intersect($src, ['lldp','cdp'])

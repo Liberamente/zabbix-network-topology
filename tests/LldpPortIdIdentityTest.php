@@ -600,6 +600,20 @@ ntCheck('Invisible target rejected',
             $hiddenTarget, $found, []
         )), 0);
 
+$aliasWalks = [
+    ntItem('101', 'nt.lldp.local.portid', '.1.0.8802.1.1.2.1.3.7.1.3.501 = STRING: "GE23"', $now - 30),
+    ntItem('101', 'nt.lldp.local.portidsubtype', '.1.0.8802.1.1.2.1.3.7.1.2.501 = INTEGER: 7', $now - 30),
+    ntItem('101', 'nt.fdb.ifname', '.1.3.6.1.2.1.31.1.1.1.1.17 = STRING: "GigabitEthernet23"', $now - 30),
+];
+ntCheck('Inventory abbreviation uses label not index', LldpPortIdIdentity::localPortMap($hosts,$aliasWalks,$now,true)['101']['501'] ?? null, 'GigabitEthernet23');
+ntCheck('Graph mapping remains exact', LldpPortIdIdentity::localPortMap($hosts,$aliasWalks,$now), []);
+$collision = $aliasWalks;
+$collision[2]['lastvalue'] .= "\n.1.3.6.1.2.1.31.1.1.1.1.18 = STRING: \"GE23\"";
+ntCheck('Alias collision rejected', LldpPortIdIdentity::localPortMap($hosts,$collision,$now,true), []);
+$untyped = $aliasWalks;
+unset($untyped[1]);
+ntCheck('Alias without subtype rejected', LldpPortIdIdentity::localPortMap($hosts,$untyped,$now,true), []);
+
 echo $failures === 0
     ? "All LLDP Port-ID identity tests passed.\n"
     : "FAILURES: {$failures}\n";
