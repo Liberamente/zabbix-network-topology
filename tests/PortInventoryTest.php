@@ -75,4 +75,43 @@ foreach (['lastclock'=>$now-93601,'delay'=>'{$POLL}','preprocessing'=>[['type'=>
     check($rows,[]);
 }
 
+// Synthetic HPE static trunk set: group IDs intentionally differ from labels.
+$hpe = [
+    sample('net.if.type[11]',6), sample('ifName[11]','11'),
+    sample('net.if.type[12]',6), sample('ifName[12]','12'),
+    sample('net.if.type[13]',6), sample('ifName[13]','13'),
+    sample('net.if.type[14]',6), sample('ifName[14]','14'),
+    sample('net.if.type[70]',54), sample('ifName[70]','Trk1'),
+    sample('net.if.type[80]',54), sample('ifName[80]','Trk2'),
+    sample('net.if.type[90]',54), sample('ifName[90]','Other'),
+    sample('nt.hpe.trunk.group',implode("\n",array_map(
+        static fn($idx,$gid) => '.1.3.6.1.4.1.11.2.14.11.5.1.7.1.3.1.1.8.'.$idx.' = INTEGER: '.$gid,
+        [11,12,13,14],[8,8,9,9]))),
+    sample('nt.hpe.trunk.type',implode("\n",array_map(
+        static fn($idx) => '.1.3.6.1.4.1.11.2.14.11.5.1.7.1.3.1.1.13.'.$idx.' = INTEGER: 1',
+        [11,12,13,14]))),
+];
+$rows = PortInventory::build($hpe,'1',$now);
+check(array_column($rows,'kind'),['ethernet_candidate','ethernet_candidate','ethernet_candidate','ethernet_candidate','aggregation','aggregation','unknown']);
+check($rows[4]['aggregation_evidence'],'hpe_static_trunk_set');
+check(isset($rows[4]['members']),false);
+check($rows[4]['connector_confirmed'],false);
+$missing = $hpe;
+array_pop($missing);
+check(PortInventory::build($missing,'1',$now)[4]['kind'],'unknown');
+foreach (['lastclock'=>$now-901,'hostid'=>'2','type'=>'18','state'=>'1'] as $field=>$value) {
+    $bad = $hpe;
+    $bad[15][$field] = $value;
+    check(PortInventory::build($bad,'1',$now)[4]['kind'],'unknown');
+}
+$bad = $hpe;
+$bad[15]['lastvalue'] = str_replace('INTEGER: 1','INTEGER: 4',$bad[15]['lastvalue']);
+check(PortInventory::build($bad,'1',$now)[4]['kind'],'unknown');
+$bad = $hpe;
+$bad[11]['lastvalue'] = 'Trk3';
+check(PortInventory::build($bad,'1',$now)[4]['kind'],'unknown');
+$bad = $hpe;
+$bad[] = $hpe[14];
+check(PortInventory::build($bad,'1',$now)[4]['kind'],'unknown');
+
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
