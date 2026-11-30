@@ -172,4 +172,33 @@ foreach (['hostid'=>'2','lastclock'=>$now-901,'status'=>'1','state'=>'1','type'=
 $rows = PortInventory::build(array_merge($lagBase,[$stack,$stack]),'1',$now);
 check(isset($rows[2]['members']),false);
 
+// IEEE attached aggregator IDs are scoped to known typed interfaces.
+$attached = sample('nt.lag.attached',implode("\n",[
+    '.1.2.840.10006.300.43.1.2.1.1.13.17 = INTEGER: 501',
+    '.1.2.840.10006.300.43.1.2.1.1.13.18 = INTEGER: 0'
+]));
+$rows = PortInventory::build(array_merge($lagBase,[$attached]),'1',$now);
+check($rows[2]['members'],['17']);
+check($rows[0]['aggregation_ifindex'],'501');
+check($rows[0]['membership_evidence']['kind'],'ieee_attached');
+check(isset($rows[1]['aggregation_ifindex']),false);
+$rows = PortInventory::build(array_merge($lagBase,[$stack,$attached]),'1',$now);
+check($rows[2]['members'],['17']);
+check($rows[0]['membership_evidence']['corroborated_by']['key'],'nt.if.stack');
+$disagree = array_replace($attached,['lastvalue'=>str_replace('INTEGER: 501','INTEGER: 502',$attached['lastvalue'])]);
+$rows = PortInventory::build(array_merge($lagBase,[$stack,$disagree]),'1',$now);
+check(isset($rows[0]['aggregation_ifindex']),false);
+check(isset($rows[2]['members']),false);
+foreach (['hostid'=>'2','lastclock'=>$now-901,'status'=>'1','state'=>'1','type'=>'18'] as $field=>$value) {
+    $rows = PortInventory::build(array_merge($lagBase,[array_replace($attached,[$field=>$value])]),'1',$now);
+    check(isset($rows[2]['members']),false);
+}
+foreach (['0','999','601','17'] as $invalid) {
+    $bad = array_replace($attached,['lastvalue'=>str_replace('INTEGER: 501','INTEGER: '.$invalid,$attached['lastvalue'])]);
+    $rows = PortInventory::build(array_merge($lagBase,[$bad]),'1',$now);
+    check(isset($rows[0]['aggregation_ifindex']),false);
+}
+$rows = PortInventory::build(array_merge($lagBase,[$attached,$attached]),'1',$now);
+check(isset($rows[2]['members']),false);
+
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
