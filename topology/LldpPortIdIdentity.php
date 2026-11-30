@@ -262,7 +262,7 @@ final class LldpPortIdIdentity {
      * @return array<string, array<string, string>>
      */
     public static function localPortMap(
-        array $hosts, array $walkItems, int $now
+        array $hosts, array $walkItems, int $now, bool $inventoryAliases = false
     ): array {
         $keys = [
             'nt.lldp.local.portid',
@@ -367,7 +367,7 @@ final class LldpPortIdIdentity {
                     }
                 }
                 $fromId = ($subtype === null || in_array($subtype, [5, 7], true))
-                    ? self::uniqueInterfaceName($idValues, $byName)
+                    ? self::uniqueInterfaceName($idValues, $byName, $inventoryAliases && $subtype !== null)
                     : null;
 
                 $fromDesc = isset($descs[$lldpPort])
@@ -441,7 +441,7 @@ final class LldpPortIdIdentity {
      * Resolve a label only if a single IF-MIB interface owns it.
      */
     private static function uniqueInterfaceName(
-        array $values, array $byName
+        array $values, array $byName, bool $inventoryAliases = false
     ): ?string {
         if (count($values) !== 1) return null;
 
@@ -450,6 +450,11 @@ final class LldpPortIdIdentity {
         ));
 
         $matches = $byName[$label] ?? [];
+        // Inventory-only abbreviation equivalence. Require a single owner
+        // across both spellings, including when an exact name exists.
+        if ($inventoryAliases && preg_match('/^(?:ge|gigabitethernet)([1-9][0-9]*)$/D', $label, $m)) {
+            $matches = ($byName['ge'.$m[1]] ?? []) + ($byName['gigabitethernet'.$m[1]] ?? []);
+        }
 
         if (count($matches) !== 1) return null;
 
