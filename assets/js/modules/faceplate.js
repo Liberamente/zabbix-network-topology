@@ -201,7 +201,7 @@ export function filterInventory(ports, query = '', kind = '', admin = '', oper =
     });
 }
 
-function renderInventoryList(ports, labels) {
+function renderInventoryList(ports, labels, initialTable = false) {
     const root = el('div','margin-top:8px');
     const controls = el('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center');
     const input = el('input','min-width:120px;flex:1;background:var(--nt-surface-2);color:var(--nt-text);border:1px solid var(--nt-line);padding:4px');
@@ -216,12 +216,12 @@ function renderInventoryList(ports, labels) {
     const kind=select('faceplate.kind',[['','faceplate.all_kinds'],...kinds.map((k,i)=>[k,kindKeys[i]])]);
     const admin=select('faceplate.admin',[['','faceplate.all_admin'],['1','faceplate.up'],['2','faceplate.down'],['3','faceplate.testing'],['missing','faceplate.missing']]);
     const oper=select('faceplate.oper',[['','faceplate.all_oper'],...stateKeys.slice(1).map((k,i)=>[String(i+1),k]),['missing','faceplate.missing']]);
-    const toggle=el('button','padding:4px;border:1px solid var(--nt-line);background:var(--nt-surface-2);color:var(--nt-text)',t('faceplate.table'));
+    const toggle=el('button','padding:4px;border:1px solid var(--nt-line);background:var(--nt-surface-2);color:var(--nt-text)',t(initialTable?'faceplate.cards':'faceplate.table'));
     toggle.type='button';controls.appendChild(toggle);
     const count=el('div','font-size:11px;color:var(--nt-muted);margin:5px 0');count.setAttribute('aria-live','polite');
     const content=el('div','overflow-x:auto');
     root.appendChild(controls);root.appendChild(count);root.appendChild(content);
-    let table=false;
+    let table=initialTable;
     function draw() {
         const rows=filterInventory(ports,input.value,kind.value,admin.value,oper.value,labels);
         count.textContent=String(rows.length)+' / '+String(ports.length);
@@ -260,36 +260,87 @@ function renderInventoryList(ports, labels) {
     draw();return root;
 }
 
+/** Native modal: top layer avoids clipping by the map/detail panel.
+ * Keep it inside the module root for theme inheritance and fullscreen support.
+ * No global inventory cache: every open uses the current scoped URL.
+ */
 export function createFaceplate(hostid, dataUrl, labels = new Map()) {
     const url = inventoryUrl(dataUrl, hostid, window.location.href);
     if (!url) return null;
     const root = el('div', 'margin-top:8px');
     const button = el('button', 'cursor:pointer;width:100%;padding:5px;color:var(--nt-text);background:var(--nt-surface-2);border:1px solid var(--nt-line);border-radius:4px', t('faceplate.load'));
     button.type = 'button';
-    const body = el('div', 'margin-top:5px');
-    body.setAttribute('aria-live', 'polite');
     root.appendChild(button);
-    root.appendChild(body);
     button.addEventListener('click', async () => {
-        button.disabled = true;
-        body.replaceChildren(el('div', 'color:var(--nt-muted)', t('faceplate.loading')));
+        if (button.disabled) return;
+        const dialog = el('dialog','box-sizing:border-box;width:min(1240px,96vw);height:min(820px,90vh);max-width:96vw;max-height:94vh;min-width:0;min-height:0;resize:both;overflow:auto;padding:0;border:1px solid var(--nt-line);border-radius:8px;background:var(--nt-surface);color:var(--nt-text);box-shadow:0 12px 48px #0005');
+        dialog.setAttribute('aria-label',t('faceplate.inventory'));
+        const header=el('div','position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:var(--nt-surface);border-bottom:1px solid var(--nt-line)');
+        header.appendChild(el('strong','flex:1;overflow-wrap:anywhere',t('faceplate.inventory')+' — '+(labels.get(String(hostid))||String(hostid))));
+        const maximize=el('button','padding:5px',t('faceplate.maximize'));maximize.type='button';
+        const close=el('button','padding:5px',t('faceplate.close'));close.type='button';
+        header.appendChild(maximize);header.appendChild(close);dialog.appendChild(header);
+        const body=el('div','padding:12px;min-width:0');body.setAttribute('aria-live','polite');dialog.appendChild(body);
+        let expanded=false, closed=false;
+        const mount=document.getElementById('nt-root') || document.body;
+        if (!mount || typeof dialog.showModal !== 'function') {
+            root.appendChild(el('div','color:var(--nt-muted)',t('faceplate.unavailable')));
+            return;
+        }
+        const cleanup=()=>{
+            if (closed) return;
+            closed=true;dialog.remove();button.disabled=false;
+            if (button.isConnected) button.focus();
+        };
+        close.addEventListener('click',()=>dialog.close());
+        dialog.addEventListener('close',cleanup);
+        maximize.addEventListener('click',()=>{
+            expanded=!expanded;
+            dialog.style.width=expanded?'96vw':'min(1240px,96vw)';
+            dialog.style.height=expanded?'94vh':'min(820px,90vh)';
+            maximize.textContent=t(expanded?'faceplate.restore':'faceplate.maximize');
+        });
+        button.disabled=true;
+        mount.appendChild(dialog);
         try {
-            const data = await fetchJson(url);
-            if (!root.isConnected) return;
-            if (!data || data.error || String(data.hostid) !== String(hostid) || !Array.isArray(data.ports)) {
-                throw new Error(t('faceplate.unavailable'));
+            dialog.showModal();
+            close.focus();
+            body.replaceChildren(el('div','color:var(--nt-muted)',t('faceplate.loading')));
+            const data=await fetchJson(url);
+            if (closed || !dialog.isConnected) return;
+            if (!root.isConnected) {dialog.close();return;}
+            if (!data || data.error || String(data.hostid)!==String(hostid) || !Array.isArray(data.ports)) throw new Error(t('faceplate.unavailable'));
+            body.replaceChildren();
+            if (data.graph_incomplete || data.truncated) body.appendChild(el('div','font-weight:600',t('faceplate.incomplete')));
+            const summary=el('div','display:flex;gap:12px;flex-wrap:wrap;margin-bottom:12px');
+            const totals=[[t('faceplate.interface'),data.ports.length],...kinds.map((k,i)=>[t(kindKeys[i]),data.ports.filter(p=>(kinds.includes(p.kind)?p.kind:'unknown')===k).length])];
+            totals.forEach(([label,n])=>{
+                const tile=el('div','padding:8px 12px;border:1px solid var(--nt-line);border-radius:5px;background:var(--nt-surface-2)');
+                tile.appendChild(el('strong','display:block;font-size:18px',String(n)));tile.appendChild(el('span','font-size:11px',label));summary.appendChild(tile);
+            });
+            body.appendChild(summary);
+            const physical=!data.truncated?renderPhysical(data.physical_layout,data.ports,labels):null;
+            const tabs=el('div','display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px');
+            const content=el('div','min-width:0');
+            body.appendChild(tabs);body.appendChild(content);
+            const views=[
+                ['faceplate.faceplate',()=>physical||el('div','color:var(--nt-muted)',t('faceplate.no_profile'))],
+                ['faceplate.table',()=>renderInventoryList(data.ports,labels,true)],
+                ['faceplate.lag',()=>renderInventoryList(data.ports.filter(p=>p.kind==='aggregation'),labels,false)]
+            ];
+            const buttons=[];
+            function activate(index) {
+                buttons.forEach((b,i)=>{b.setAttribute('aria-pressed',String(i===index));b.style.fontWeight=i===index?'bold':'normal';});
+                content.replaceChildren(views[index][1]());
             }
-            body.replaceChildren(el('div', 'color:var(--nt-muted);font-size:11px;margin-bottom:5px', t('faceplate.generic_hint')));
-            if (data.graph_incomplete || data.truncated) body.appendChild(el('div', 'font-weight:600', t('faceplate.incomplete')));
-            const physical = !data.truncated ? renderPhysical(data.physical_layout, data.ports, labels) : null;
-            if (physical) body.appendChild(physical);
-            if (!data.ports.length) body.appendChild(el('div', '', t('faceplate.empty')));
-            body.appendChild(renderInventoryList(data.ports, labels));
+            views.forEach(([key],i)=>{
+                const b=el('button','padding:6px 12px;border:1px solid var(--nt-line);background:var(--nt-surface-2);color:var(--nt-text)',t(key));
+                b.type='button';b.addEventListener('click',()=>activate(i));buttons.push(b);tabs.appendChild(b);
+            });
+            activate(physical?0:1);
         } catch (error) {
-            if (root.isConnected) body.replaceChildren(el('div', 'color:var(--nt-crit-text)', String(error.message || t('faceplate.unavailable'))));
-        } finally {
-            button.disabled = false;
-            button.textContent = t('faceplate.reload');
+            if (!closed && dialog.isConnected) body.replaceChildren(el('div','color:var(--nt-crit-text)',String(error.message||t('faceplate.unavailable'))));
+            if (!dialog.open) cleanup();
         }
     });
     return root;
