@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 globalThis.window = { NT_CONFIG: {lang: 'en'}, location: {href: 'https://example.test/zabbix/zabbix.php'} };
-const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic, filterInventory } = await import('../assets/js/modules/faceplate.js');
+const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic, filterInventory, portState } = await import('../assets/js/modules/faceplate.js');
 
 const origin = window.location.href;
 const group = new URL(inventoryUrl('zabbix.php?action=network.topology.data&groupids%5B%5D=12&groupids%5B%5D=34&ping_only=1', '99', origin));
@@ -20,6 +20,10 @@ assert.equal(portValue({fields:{in_bps:{value:''}}},'in_bps'),null);
 assert.equal(portValue({fields:{}},'in_bps'),null);
 assert.equal(portValue({},'in_bps'),null);
 
+assert.equal(portState(1,1),'up');
+assert.equal(portState(1,2),'down');
+assert.equal(portState(2,1),'disabled');
+assert.equal(portState(1,null),'unknown');
 class Element {
     constructor(tag) { this.tag = tag; this.style = {}; this.children = []; this.textContent = ''; this.isConnected = true; this.events = {}; this.attributes = {}; }
     appendChild(child) { this.children.push(child); return child; }
@@ -90,6 +94,7 @@ assert.ok(flatten(getDialog()).includes('No physical profile available'));
 clickLabel('Link aggregation (LAG)');
 assert.ok(flatten(getDialog()).includes('#200'));
 assert.ok(!flatten(getDialog()).includes('Synthetic peer'));
+assert.ok(flatten(getDialog()).includes('Membership not determined'));
 clickLabel('Table view');
 const search=find(getDialog(),n=>n.tag==='input'&&n.type==='search');
 assert.ok(search);
@@ -97,6 +102,12 @@ search.value='synthetic peer';search.events.input();
 assert.ok(flatten(getDialog()).includes('1 / 5'));
 search.value='no such interface';search.events.input();
 assert.ok(flatten(getDialog()).includes('0 / 5'));
+clickLabel('Reset filters');
+assert.ok(flatten(getDialog()).includes('5 / 5'));
+const sortable=find(getDialog(),n=>n.tag==='th');
+assert.equal(sortable.attributes['aria-sort'],'none');
+sortable.children[0].events.click();
+assert.equal(find(getDialog(),n=>n.tag==='th').attributes['aria-sort'],'ascending');
 clickLabel('Close');
 assert.equal(document.body.children.length,0);
 assert.equal(trigger.disabled,false);
@@ -116,7 +127,10 @@ assert.ok(flatten(getDialog()).includes('Verified physical faceplate'));
 assert.ok(flatten(getDialog()).includes('Profile selected by administrator host tag'));
 assert.ok(flatten(getDialog()).includes('Administratively disabled'));
 assert.ok(flatten(getDialog()).includes('Not monitored'));
+const selected=find(getDialog(),n=>n.tag==='button'&&n.textContent==='1 · RJ45');
+assert.equal(selected.attributes['aria-pressed'],'false');
 clickLabel('1 · RJ45');
+assert.equal(selected.attributes['aria-pressed'],'true');
 assert.ok(flatten(find(getDialog(),n=>n.tag==='details'&&n.open===true)).includes('Synthetic peer'));
 fixture.physical_layout={...layout,slots:[{...layout.slots[0],connector:'combo'}]};
 await reopen();
