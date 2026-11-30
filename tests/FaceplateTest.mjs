@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 globalThis.window = { NT_CONFIG: {lang: 'en'}, location: {href: 'https://example.test/zabbix/zabbix.php'} };
-const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic } = await import('../assets/js/modules/faceplate.js');
+const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic, filterInventory } = await import('../assets/js/modules/faceplate.js');
 
 const origin = window.location.href;
 const group = new URL(inventoryUrl('zabbix.php?action=network.topology.data&groupids%5B%5D=12&groupids%5B%5D=34&ping_only=1', '99', origin));
@@ -114,6 +114,29 @@ fixture.physical_layout = {...layout,slots:[{...layout.slots[0],ifindex:'999'}]}
 await root.children[0].events.click();
 assert.ok(!flatten(root).includes('Verified physical faceplate'));
 assert.ok(flatten(root).includes('Ethernet candidates'));
+// Local search and filters must preserve zero values and unknown states.
+assert.deepEqual(filterInventory(fixture.ports,'synthetic peer','','','',new Map([['42','Synthetic peer']])).map(p=>p.ifindex),['17']);
+assert.deepEqual(filterInventory(fixture.ports,'','aggregation').map(p=>p.ifindex),['200']);
+assert.deepEqual(filterInventory(fixture.ports,'','','2','1').map(p=>p.ifindex),['17']);
+assert.equal(filterInventory(fixture.ports,'','','missing','missing').length,4);
+fixture.ports[1].members=['17'];
+fixture.ports[0].aggregation_ifindex='200';
+fixture.ports[0].membership_evidence={key:'nt.if.stack'};
+await root.children[0].events.click();
+const search=find(root,n=>n.tag==='input'&&n.type==='search');
+assert.ok(search);
+search.value='200';search.events.input();
+assert.ok(flatten(root).includes('2 / 5'));
+const toggle=find(root,n=>n.tag==='button'&&n.textContent==='Table view');
+assert.ok(toggle);toggle.events.click();
+assert.ok(find(root,n=>n.tag==='table'));
+assert.ok(flatten(root).includes('0 bps'));
+assert.ok(flatten(root).includes('LAG members / ifIndex'));
+search.value='no such interface';search.events.input();
+assert.ok(flatten(root).includes('No matching interfaces'));
+assert.ok(flatten(root).includes('0 / 5'));
+search.value='';search.events.input();
+assert.ok(flatten(root).includes('5 / 5'));
 fixture.hostid = '100';
 await root.children[0].events.click();
 assert.ok(flatten(root).includes('Port inventory unavailable'));

@@ -1,6 +1,17 @@
 // i18n/en.js — English strings. Same keys as de.js; en is the fallback
 // language, so every key MUST exist here.
 export default {
+    'faceplate.search': "Search interfaces",
+    'faceplate.kind': "Interface type",
+    'faceplate.all_kinds': "All types",
+    'faceplate.all_admin': "All administrative states",
+    'faceplate.all_oper': "All operational states",
+    'faceplate.table': "Table view",
+    'faceplate.cards': "Card view",
+    'faceplate.no_matches': "No matching interfaces",
+    'faceplate.interface': "Interface",
+    'faceplate.members': "LAG members / ifIndex",
+    'faceplate.parent_lag': "Parent LAG",
     'faceplate.load': "Load port inventory",
     'faceplate.reload': "Reload port inventory",
     'faceplate.loading': "Loading interfaces…",

@@ -54,6 +54,9 @@ function portCard(port, labels) {
         ['in_errors_ps','faceplate.in_errors','ps'],['out_errors_ps','faceplate.out_errors','ps'],
         ['in_discards_ps','faceplate.in_discards','ps'],['out_discards_ps','faceplate.out_discards','ps']]
         .forEach(([key,label,unit]) => line(card,t(label),valueLabel(portValue(port,key),unit)));
+    if (Array.isArray(port.members) && port.members.length) line(card,t('faceplate.members'),port.members.map(String).join(', '));
+    if (port.aggregation_ifindex) line(card,t('faceplate.parent_lag'),'#' + String(port.aggregation_ifindex));
+    if (port.membership_evidence && port.membership_evidence.key) line(card,t('faceplate.evidence'),String(port.membership_evidence.key));
     card.appendChild(el('div', 'font-weight:600;margin-top:5px', t('faceplate.neighbors')));
     const neighbors = Array.isArray(port.neighbors) ? port.neighbors : [];
     if (!neighbors.length) card.appendChild(el('div', 'color:var(--nt-muted)', t('faceplate.no_neighbors')));
@@ -166,7 +169,7 @@ function renderPhysical(layout, ports, labels) {
         }
         const marker = el('div','font-weight:600',state);
         if (p && admin !== 2 && oper === 1) marker.style.color = 'var(--nt-ok-text, var(--nt-text))';
-        if (p && admin !== 2 && oper === 2) marker.style.color = 'var(--nt-crit-text, var(--nt-text))';
+        if (p && admin === 1 && oper === 2) marker.style.color = 'var(--nt-crit-text, var(--nt-text))';
         b.appendChild(marker);
         if (s.connector === 'combo') {
             b.appendChild(el('div','font-size:10px;color:var(--nt-muted)',t('faceplate.combo_shared')));
@@ -183,6 +186,78 @@ function renderPhysical(layout, ports, labels) {
     root.appendChild(scroll);
     root.appendChild(detail);
     return root;
+}
+
+/** Filter only the already authorized inventory; never query additional hosts. */
+export function filterInventory(ports, query = '', kind = '', admin = '', oper = '', labels = new Map()) {
+    const terms = String(query).trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return ports.filter(p => {
+        if (kind && (kinds.includes(p.kind) ? p.kind : 'unknown') !== kind) return false;
+        if (admin && String(portValue(p,'admin_status') == null ? 'missing' : portValue(p,'admin_status')) !== admin) return false;
+        if (oper && String(portValue(p,'oper_status') == null ? 'missing' : portValue(p,'oper_status')) !== oper) return false;
+        const peers = Array.isArray(p.neighbors) ? p.neighbors.map(n=>labels.get(String(n.hostid)) || String(n.hostid)) : [];
+        const haystack = [p.ifindex,portValue(p,'if_name'),portValue(p,'if_descr'),portValue(p,'if_alias'),p.aggregation_ifindex,...(Array.isArray(p.members)?p.members:[]),...peers].filter(v=>v!=null).join(' ').toLowerCase();
+        return terms.every(term=>haystack.includes(term));
+    });
+}
+
+function renderInventoryList(ports, labels) {
+    const root = el('div','margin-top:8px');
+    const controls = el('div','display:flex;flex-wrap:wrap;gap:6px;align-items:center');
+    const input = el('input','min-width:120px;flex:1;background:var(--nt-surface-2);color:var(--nt-text);border:1px solid var(--nt-line);padding:4px');
+    input.type='search'; input.placeholder=t('faceplate.search'); input.setAttribute('aria-label',t('faceplate.search')); input.value='';
+    controls.appendChild(input);
+    function select(label, options) {
+        const s=el('select','max-width:100%;background:var(--nt-surface-2);color:var(--nt-text);border:1px solid var(--nt-line);padding:4px');
+        s.setAttribute('aria-label',t(label));
+        for (const [value,key] of options) {const o=el('option','',t(key));o.value=value;s.appendChild(o);}
+        s.value='';controls.appendChild(s);return s;
+    }
+    const kind=select('faceplate.kind',[['','faceplate.all_kinds'],...kinds.map((k,i)=>[k,kindKeys[i]])]);
+    const admin=select('faceplate.admin',[['','faceplate.all_admin'],['1','faceplate.up'],['2','faceplate.down'],['3','faceplate.testing'],['missing','faceplate.missing']]);
+    const oper=select('faceplate.oper',[['','faceplate.all_oper'],...stateKeys.slice(1).map((k,i)=>[String(i+1),k]),['missing','faceplate.missing']]);
+    const toggle=el('button','padding:4px;border:1px solid var(--nt-line);background:var(--nt-surface-2);color:var(--nt-text)',t('faceplate.table'));
+    toggle.type='button';controls.appendChild(toggle);
+    const count=el('div','font-size:11px;color:var(--nt-muted);margin:5px 0');count.setAttribute('aria-live','polite');
+    const content=el('div','overflow-x:auto');
+    root.appendChild(controls);root.appendChild(count);root.appendChild(content);
+    let table=false;
+    function draw() {
+        const rows=filterInventory(ports,input.value,kind.value,admin.value,oper.value,labels);
+        count.textContent=String(rows.length)+' / '+String(ports.length);
+        content.replaceChildren();
+        if (!rows.length) {content.appendChild(el('div','',t('faceplate.no_matches')));return;}
+        if (!table) {
+            kinds.forEach((k,i)=>{
+                const group=rows.filter(p=>(kinds.includes(p.kind)?p.kind:'unknown')===k);
+                if (!group.length) return;
+                content.appendChild(el('div','font-weight:600;margin-top:6px',t(kindKeys[i])+' ('+group.length+')'));
+                const grid=el('div','display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4px');
+                group.forEach(p=>grid.appendChild(portCard(p,labels)));content.appendChild(grid);
+            });
+            return;
+        }
+        const grid=el('table','width:100%;border-collapse:collapse;font-size:11px;text-align:left');
+        const headings=['faceplate.interface','faceplate.kind','faceplate.alias','faceplate.admin','faceplate.oper','faceplate.speed','faceplate.in','faceplate.out','faceplate.members','faceplate.neighbors'];
+        const head=el('thead',''), hr=el('tr','');
+        headings.forEach(k=>{const th=el('th','padding:5px;border-bottom:1px solid var(--nt-line)',t(k));th.setAttribute('scope','col');hr.appendChild(th);});
+        head.appendChild(hr);grid.appendChild(head);
+        const tbody=el('tbody','');const detail=el('div','margin-top:5px');
+        for (const p of rows) {
+            const tr=el('tr','border-bottom:1px solid var(--nt-line)');
+            const td=el('td','padding:4px;overflow-wrap:anywhere');
+            const b=el('button','cursor:pointer;color:var(--nt-text);background:var(--nt-surface-2);border:1px solid var(--nt-line)',String(portValue(p,'if_name')||portValue(p,'if_descr')||'')+' #'+p.ifindex);
+            b.type='button';b.addEventListener('click',()=>{const card=portCard(p,labels);card.open=true;detail.replaceChildren(card);});td.appendChild(b);tr.appendChild(td);
+            const members=Array.isArray(p.members)&&p.members.length?p.members.join(', '):p.aggregation_ifindex?'#'+p.aggregation_ifindex:null;
+            const peers=Array.isArray(p.neighbors)?p.neighbors.map(n=>labels.get(String(n.hostid))||String(n.hostid)).join(', '):'';
+            const vals=[t(kindKeys[kinds.indexOf(p.kind)]||'faceplate.unknown'),valueLabel(portValue(p,'if_alias')),t(stateKeys[portValue(p,'admin_status')]||'faceplate.missing'),t(stateKeys[portValue(p,'oper_status')]||'faceplate.missing'),...['speed_bps','in_bps','out_bps'].map(k=>valueLabel(portValue(p,k),'bps')),valueLabel(members),peers||t('faceplate.no_neighbors')];
+            vals.forEach(v=>tr.appendChild(el('td','padding:4px;overflow-wrap:anywhere',String(v))));tbody.appendChild(tr);
+        }
+        grid.appendChild(tbody);content.appendChild(grid);content.appendChild(detail);
+    }
+    input.addEventListener('input',draw);[kind,admin,oper].forEach(s=>s.addEventListener('change',draw));
+    toggle.addEventListener('click',()=>{table=!table;toggle.textContent=t(table?'faceplate.cards':'faceplate.table');draw();});
+    draw();return root;
 }
 
 export function createFaceplate(hostid, dataUrl, labels = new Map()) {
@@ -209,14 +284,7 @@ export function createFaceplate(hostid, dataUrl, labels = new Map()) {
             const physical = !data.truncated ? renderPhysical(data.physical_layout, data.ports, labels) : null;
             if (physical) body.appendChild(physical);
             if (!data.ports.length) body.appendChild(el('div', '', t('faceplate.empty')));
-            kinds.forEach((kind,i) => {
-                const ports = data.ports.filter(p => (kinds.includes(p.kind) ? p.kind : 'unknown') === kind);
-                if (!ports.length) return;
-                body.appendChild(el('div', 'font-weight:600;margin-top:6px', t(kindKeys[i]) + ' (' + ports.length + ')'));
-                const grid = el('div', 'display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4px');
-                ports.forEach(p => grid.appendChild(portCard(p, labels)));
-                body.appendChild(grid);
-            });
+            body.appendChild(renderInventoryList(data.ports, labels));
         } catch (error) {
             if (root.isConnected) body.replaceChildren(el('div', 'color:var(--nt-crit-text)', String(error.message || t('faceplate.unavailable'))));
         } finally {
