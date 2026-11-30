@@ -201,4 +201,51 @@ foreach (['0','999','601','17'] as $invalid) {
 $rows = PortInventory::build(array_merge($lagBase,[$attached,$attached]),'1',$now);
 check(isset($rows[2]['members']),false);
 
+// Mixed HPE static/IEEE trunks require exact independent member-set correlation.
+$mixed = $hpe;
+$mixed[8]['lastvalue'] = 161;
+$mixed[15]['lastvalue'] = implode("\n",array_map(
+    static fn($idx,$type) => '.1.3.6.1.4.1.11.2.14.11.5.1.7.1.3.1.1.13.'.$idx.' = INTEGER: '.$type,
+    [11,12,13,14],[4,4,1,1]));
+$mixedStack = sample('nt.if.stack',implode("\n",[
+    '.1.3.6.1.2.1.31.1.2.1.3.70.11 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.70.12 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.80.13 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.80.14 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.70.0 = INTEGER: 1'
+]));
+$rows = PortInventory::build(array_merge($mixed,[$mixedStack]),'1',$now);
+check(array_column($rows,'kind'),['ethernet_candidate','ethernet_candidate','ethernet_candidate','ethernet_candidate','aggregation','aggregation','unknown']);
+check($rows[4]['members'],['11','12']);
+check($rows[5]['members'],['13','14']);
+check($rows[5]['aggregation_evidence'],'hpe_static_trunk_set');
+check($rows[2]['aggregation_ifindex'],'80');
+check($rows[2]['membership_evidence']['kind'],'active_ifstack');
+check($rows[5]['connector_confirmed'],false);
+check(PortInventory::build($mixed,'1',$now)[5]['kind'],'unknown');
+foreach (['hostid'=>'2','lastclock'=>$now-901,'status'=>'1','state'=>'1','type'=>'18'] as $field=>$value) {
+    $rows = PortInventory::build(array_merge($mixed,[array_replace($mixedStack,[$field=>$value])]),'1',$now);
+    check($rows[5]['kind'],'unknown');
+}
+foreach ([
+    str_replace('.80.14 = INTEGER: 1','.80.14 = INTEGER: 2',$mixedStack['lastvalue']),
+    str_replace('.80.14 = INTEGER: 1','.80.12 = INTEGER: 1',$mixedStack['lastvalue']),
+    $mixedStack['lastvalue']."\n.1.3.6.1.2.1.31.1.2.1.3.80.13 = INTEGER: 1",
+    $mixedStack['lastvalue']."\n.1.3.6.1.2.1.31.1.2.1.3.70.13 = INTEGER: 1"
+] as $badStack) {
+    $rows = PortInventory::build(array_merge($mixed,[array_replace($mixedStack,['lastvalue'=>$badStack])]),'1',$now);
+    check($rows[5]['kind'],'unknown');
+}
+$rows = PortInventory::build(array_merge($mixed,[$mixedStack,$mixedStack]),'1',$now);
+check($rows[5]['kind'],'unknown');
+$bad = $mixed;
+$bad[15]['lastvalue'] = str_replace('.14 = INTEGER: 1','.14 = INTEGER: 4',$bad[15]['lastvalue']);
+check(PortInventory::build(array_merge($bad,[$mixedStack]),'1',$now)[5]['kind'],'unknown');
+$bad = $mixed;
+array_pop($bad);
+check(PortInventory::build(array_merge($bad,[$mixedStack]),'1',$now)[5]['kind'],'unknown');
+$bad = $mixed;
+$bad[14]['lastclock'] = $now-901;
+check(PortInventory::build(array_merge($bad,[$mixedStack]),'1',$now)[5]['kind'],'unknown');
+
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
