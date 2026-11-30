@@ -142,4 +142,34 @@ check(isset($rows[0]['fields']['admin_status']),false);
 foreach (['hostid'=>'2','lastclock'=>$now-901,'status'=>'1','state'=>'1','type'=>'18'] as $field=>$value) {
     check(PortInventory::build([array_replace($native,[$field=>$value])],'1',$now),[]);
 }
+// Active ifStack relationships: explicit ifIndex pair, never guessed.
+$lagBase = [
+    sample('net.if.type[17]',6), sample('net.if.type[18]',6),
+    sample('net.if.type[501]',161), sample('net.if.type[502]',161),
+    sample('net.if.type[601]',135)
+];
+$stack = sample('nt.if.stack',implode("\n",[
+    '.1.3.6.1.2.1.31.1.2.1.3.501.17 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.501.18 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.601.17 = INTEGER: 1',
+    '.1.3.6.1.2.1.31.1.2.1.3.501.0 = INTEGER: 1'
+]));
+$rows = PortInventory::build(array_merge($lagBase,[$stack]),'1',$now);
+check($rows[2]['members'],['17','18']);
+check($rows[0]['aggregation_ifindex'],'501');
+check($rows[0]['membership_evidence']['kind'],'active_ifstack');
+check(isset($rows[4]['members']),false);
+check($rows[0]['connector_confirmed'],false);
+$conflicting = $stack;
+$conflicting['lastvalue'] .= "\n.1.3.6.1.2.1.31.1.2.1.3.502.17 = INTEGER: 1";
+$rows = PortInventory::build(array_merge($lagBase,[$conflicting]),'1',$now);
+check(isset($rows[0]['aggregation_ifindex']),false);
+check($rows[2]['members'],['18']);
+foreach (['hostid'=>'2','lastclock'=>$now-901,'status'=>'1','state'=>'1','type'=>'18'] as $field=>$value) {
+    $rows = PortInventory::build(array_merge($lagBase,[array_replace($stack,[$field=>$value])]),'1',$now);
+    check(isset($rows[2]['members']),false);
+}
+$rows = PortInventory::build(array_merge($lagBase,[$stack,$stack]),'1',$now);
+check(isset($rows[2]['members']),false);
+
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
