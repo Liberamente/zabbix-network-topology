@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\NetworkTopology\Topology;
 
 require_once __DIR__ . '/ItemFreshness.php';
+require_once __DIR__ . '/HpeStaticTrunkEvidence.php';
 
 /**
  * Read-only inventory of explicitly indexed IF-MIB items.
@@ -123,6 +124,15 @@ final class PortInventory {
             $out[] = $row;
         }
         usort($out, static fn($a,$b) => strnatcmp($a['ifindex'],$b['ifindex']));
+        // Set-level vendor evidence does not establish individual group membership.
+        $hpe = HpeStaticTrunkEvidence::inventoryLabels($items, $out, $hostid, $now);
+        foreach ($out as &$row) {
+            if (isset($hpe[$row['ifindex']])) {
+                $row['kind'] = 'aggregation';
+                $row['aggregation_evidence'] = 'hpe_static_trunk_set';
+            }
+        }
+        unset($row);
         return $out;
     }
 }
