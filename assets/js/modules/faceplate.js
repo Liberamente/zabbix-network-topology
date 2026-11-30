@@ -193,8 +193,8 @@ export function filterInventory(ports, query = '', kind = '', admin = '', oper =
     const terms = String(query).trim().toLowerCase().split(/\s+/).filter(Boolean);
     return ports.filter(p => {
         if (kind && (kinds.includes(p.kind) ? p.kind : 'unknown') !== kind) return false;
-        if (admin && String(portValue(p,'admin_status') ?? 'missing') !== admin) return false;
-        if (oper && String(portValue(p,'oper_status') ?? 'missing') !== oper) return false;
+        if (admin && String(portValue(p,'admin_status') == null ? 'missing' : portValue(p,'admin_status')) !== admin) return false;
+        if (oper && String(portValue(p,'oper_status') == null ? 'missing' : portValue(p,'oper_status')) !== oper) return false;
         const peers = Array.isArray(p.neighbors) ? p.neighbors.map(n=>labels.get(String(n.hostid)) || String(n.hostid)) : [];
         const haystack = [p.ifindex,portValue(p,'if_name'),portValue(p,'if_descr'),portValue(p,'if_alias'),p.aggregation_ifindex,...(Array.isArray(p.members)?p.members:[]),...peers].filter(v=>v!=null).join(' ').toLowerCase();
         return terms.every(term=>haystack.includes(term));
