@@ -7,6 +7,7 @@ namespace Modules\NetworkTopology\Topology;
 require_once __DIR__ . '/ItemFreshness.php';
 require_once __DIR__ . '/FdbParser.php';
 require_once __DIR__ . '/HpeStaticTrunkEvidence.php';
+require_once __DIR__ . '/LagStackEvidence.php';
 
 /**
  * Read-only inventory of explicitly indexed IF-MIB items.
@@ -165,6 +166,6 @@ final class PortInventory {
             }
         }
         unset($row);
-        return $out;
+        return LagStackEvidence::apply($items,$out,$hostid,$now,$maxAge);
     }
 }
