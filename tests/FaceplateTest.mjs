@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 globalThis.window = { NT_CONFIG: {lang: 'en'}, location: {href: 'https://example.test/zabbix/zabbix.php'} };
-const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic, filterInventory, portState } = await import('../assets/js/modules/faceplate.js');
+const { inventoryUrl, portValue, createFaceplate, physicalSlots, connectorGraphic, filterInventory, portState, genericPorts, renderGeneric } = await import('../assets/js/modules/faceplate.js');
 
 const origin = window.location.href;
 const group = new URL(inventoryUrl('zabbix.php?action=network.topology.data&groupids%5B%5D=12&groupids%5B%5D=34&ping_only=1', '99', origin));
@@ -80,7 +80,12 @@ await reopen();
 assert.equal(requests,1);
 assert.equal(root.children.length,1,'Sidebar holds only launcher');
 assert.equal(trigger.disabled,true);
-assert.ok(find(getDialog(),n=>n.tag==='table'),'Unknown profile defaults to table');
+assert.ok(flatten(getDialog()).includes('Generic faceplate'),'Unknown profile defaults to generic');
+assert.ok(flatten(getDialog()).includes('physical connector types and positions are not verified'));
+assert.equal(find(getDialog(),n=>n.tag==='svg'),undefined);
+assert.ok(flatten(getDialog()).includes('Membership not determined'));
+clickLabel('<script>synthetic</script> #17');
+assert.ok(flatten(find(getDialog(),n=>n.tag==='details'&&n.open===true)).includes('Synthetic peer'));
 assert.ok(flatten(getDialog()).includes('Synthetic peer'));
 assert.ok(flatten(getDialog()).includes('<script>synthetic</script>'));
 assert.ok(flatten(getDialog()).includes('0 bps'));
@@ -90,7 +95,7 @@ assert.equal(getDialog().style.width,'96vw');
 clickLabel('Restore');
 assert.equal(getDialog().style.width,'min(1240px,96vw)');
 clickLabel('Faceplate');
-assert.ok(flatten(getDialog()).includes('No physical profile available'));
+assert.ok(flatten(getDialog()).includes('Generic faceplate'));
 clickLabel('Link aggregation (LAG)');
 assert.ok(flatten(getDialog()).includes('#200'));
 assert.ok(!flatten(getDialog()).includes('Synthetic peer'));
@@ -121,9 +126,20 @@ assert.equal(physicalSlots(layout,fixture.ports)[1].port,null);
 for(const patch of [{ifindex:'999'},{ifindex:'200'},{row:-1},{column:96},{connector:'unknown'},{id:'1'},{row:0,column:0},{ifindex:'17'}]) {
     assert.equal(physicalSlots({...layout,slots:[layout.slots[0],{...layout.slots[1],...patch}]},fixture.ports),null);
 }
+const syntheticPorts = ['10','2','1'].map(id=>({ifindex:id,kind:'ethernet_candidate',fields:{if_name:{value:'port'+id}}}));
+assert.deepEqual(genericPorts([...syntheticPorts,...fixture.ports.slice(1)]).map(p=>p.ifindex),['1','2','10']);
+assert.deepEqual(syntheticPorts.map(p=>p.ifindex),['10','2','1']);
+assert.equal(renderGeneric(fixture.ports.filter(p=>['vlan','logical','unknown'].includes(p.kind)),new Map()),null);
+assert.equal(renderGeneric([],new Map()),null);
+fixture.truncated=true;
+await reopen();
+assert.ok(find(getDialog(),n=>n.tag==='table'));
+assert.ok(!flatten(getDialog()).includes('Generic faceplate'));
+delete fixture.truncated;
 fixture.physical_layout={...layout,recognition:'host_tag'};
 await reopen();
 assert.ok(flatten(getDialog()).includes('Verified physical faceplate'));
+assert.ok(!flatten(getDialog()).includes('Generic faceplate'));
 assert.ok(flatten(getDialog()).includes('Profile selected by administrator host tag'));
 assert.ok(flatten(getDialog()).includes('Administratively disabled'));
 assert.ok(flatten(getDialog()).includes('Not monitored'));

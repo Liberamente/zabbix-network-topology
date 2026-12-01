@@ -207,6 +207,66 @@ function renderPhysical(layout, ports, labels) {
     return root;
 }
 
+/** Logical inventory only: no inferred connector, geometry or membership. */
+export function genericPorts(ports) {
+    return ports.filter(p => p && p.kind === 'ethernet_candidate').slice().sort((a,b) =>
+        String(portValue(a,'if_name') || portValue(a,'if_descr') || a.ifindex).localeCompare(
+            String(portValue(b,'if_name') || portValue(b,'if_descr') || b.ifindex),undefined,{numeric:true})
+        || String(a.ifindex).localeCompare(String(b.ifindex),undefined,{numeric:true}));
+}
+
+export function renderGeneric(ports, labels) {
+    const candidates = genericPorts(ports);
+    const aggregations = ports.filter(p => p && p.kind === 'aggregation');
+    if (!candidates.length && !aggregations.length) return null;
+    const root = el('div','margin:8px 0;border:1px solid var(--nt-line);border-radius:5px;padding:8px');
+    root.appendChild(el('div','font-weight:600;margin-bottom:5px',t('faceplate.generic_title')));
+    root.appendChild(el('div','font-size:11px;color:var(--nt-muted);margin-bottom:8px',t('faceplate.generic_hint')));
+    const counts = {up:0,down:0,disabled:0,unknown:0};
+    candidates.forEach(p => counts[portState(portValue(p,'admin_status'),portValue(p,'oper_status'))]++);
+    const legend = el('div','display:flex;flex-wrap:wrap;gap:14px;padding:8px 0');
+    [[1,1,'faceplate.up','up'],[1,2,'faceplate.down','down'],[2,null,'faceplate.admin_disabled','disabled'],[null,null,'faceplate.unknown','unknown']].forEach(([a,o,k,state]) =>
+        legend.appendChild(stateMarker(a,o,t(k)+' ('+counts[state]+')')));
+    root.appendChild(legend);
+    const detail = el('div','margin-top:8px');
+    detail.setAttribute('aria-live','polite');
+    const buttons = [];
+    function renderGroup(list, label, neutral) {
+        if (!list.length) return;
+        root.appendChild(el('div','font-weight:600;margin:8px 0 4px',t(label)+' ('+list.length+')'));
+        const grid = el('div','display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px;max-height:45vh;overflow:auto;padding:6px;background:var(--nt-surface-2);border-radius:5px');
+        list.forEach(p => {
+            const admin = portValue(p,'admin_status'), oper = portValue(p,'oper_status');
+            const state = admin === 2 ? t('faceplate.admin_disabled') : t(stateKeys[oper] || 'faceplate.missing');
+            const name = portValue(p,'if_name') || portValue(p,'if_descr') || t('faceplate.missing');
+            const b = el('button','display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px 4px;border:1px solid var(--nt-line);border-radius:4px;background:var(--nt-surface);color:var(--nt-text);font-size:11px',String(name)+' #'+String(p.ifindex));
+            b.type = 'button';
+            b.setAttribute('aria-pressed','false');
+            buttons.push(b);
+            if (neutral) {
+                const symbol = el('span','display:block;width:28px;height:20px;border:2px solid currentColor;border-radius:4px;opacity:.65');
+                symbol.setAttribute('aria-hidden','true');
+                b.appendChild(symbol);
+            }
+            b.appendChild(stateMarker(admin,oper,state));
+            if (neutral && p.aggregation_ifindex) b.appendChild(el('span','font-size:10px',t('faceplate.parent_lag')+' #'+String(p.aggregation_ifindex)));
+            if (!neutral) b.appendChild(el('span','font-size:10px',Array.isArray(p.members)&&p.members.length ? t('faceplate.members')+': '+p.members.map(String).join(', ') : t('faceplate.members_unknown')));
+            b.addEventListener('click',()=>{
+                buttons.forEach(other=>{other.setAttribute('aria-pressed',String(other===b));other.style.outline=other===b?'2px solid #60a5fa':'none';});
+                const card = portCard(p,labels);
+                card.open = true;
+                detail.replaceChildren(card);
+            });
+            grid.appendChild(b);
+        });
+        root.appendChild(grid);
+    }
+    renderGroup(candidates,'faceplate.ethernet',true);
+    renderGroup(aggregations,'faceplate.lag',false);
+    root.appendChild(detail);
+    return root;
+}
+
 /** Filter only the already authorized inventory; never query additional hosts. */
 export function filterInventory(ports, query = '', kind = '', admin = '', oper = '', labels = new Map()) {
     const terms = String(query).trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -354,11 +414,12 @@ export function createFaceplate(hostid, dataUrl, labels = new Map()) {
             });
             body.appendChild(summary);
             const physical=!data.truncated?renderPhysical(data.physical_layout,data.ports,labels):null;
+            const generic=!physical&&!data.truncated?renderGeneric(data.ports,labels):null;
             const tabs=el('div','display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px');
             const content=el('div','min-width:0');
             body.appendChild(tabs);body.appendChild(content);
             const views=[
-                ['faceplate.faceplate',()=>physical||el('div','color:var(--nt-muted)',t('faceplate.no_profile'))],
+                ['faceplate.faceplate',()=>physical||generic||el('div','color:var(--nt-muted)',t('faceplate.no_profile'))],
                 ['faceplate.table',()=>renderInventoryList(data.ports,labels,true)],
                 ['faceplate.lag',()=>renderInventoryList(data.ports.filter(p=>p.kind==='aggregation'),labels,false)]
             ];
@@ -371,7 +432,7 @@ export function createFaceplate(hostid, dataUrl, labels = new Map()) {
                 const b=el('button','padding:6px 12px;border:1px solid var(--nt-line);background:var(--nt-surface-2);color:var(--nt-text)',t(key));
                 b.type='button';b.addEventListener('click',()=>activate(i));buttons.push(b);tabs.appendChild(b);
             });
-            activate(physical?0:1);
+            activate(physical||generic?0:1);
         } catch (error) {
             if (!closed && dialog.isConnected) body.replaceChildren(el('div','color:var(--nt-crit-text)',String(error.message||t('faceplate.unavailable'))));
             if (!dialog.open) cleanup();
