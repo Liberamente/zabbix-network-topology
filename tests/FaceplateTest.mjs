@@ -84,7 +84,13 @@ assert.ok(flatten(getDialog()).includes('Generic faceplate'),'Unknown profile de
 assert.ok(flatten(getDialog()).includes('physical connector types and positions are not verified'));
 assert.equal(find(getDialog(),n=>n.tag==='svg'),undefined);
 assert.ok(flatten(getDialog()).includes('Membership not determined'));
-clickLabel('<script>synthetic</script> #17');
+const genericTile=find(getDialog(),n=>n.tag==='button'&&n.children.some(c=>c.textContent==='<script>synthetic</script>'));
+assert.ok(genericTile);
+assert.ok(genericTile.style.cssText.includes('height:auto'));
+assert.ok(genericTile.style.cssText.includes('max-height:none'));
+assert.ok(genericTile.style.cssText.includes('overflow:visible'));
+assert.ok(genericTile.children.some(c=>c.textContent==='#17'));
+genericTile.events.click();
 assert.ok(flatten(find(getDialog(),n=>n.tag==='details'&&n.open===true)).includes('Synthetic peer'));
 assert.ok(flatten(getDialog()).includes('Synthetic peer'));
 assert.ok(flatten(getDialog()).includes('<script>synthetic</script>'));
