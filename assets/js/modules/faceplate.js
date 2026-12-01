@@ -234,23 +234,25 @@ export function renderGeneric(ports, labels) {
     function renderGroup(list, label, neutral) {
         if (!list.length) return;
         root.appendChild(el('div','font-weight:600;margin:8px 0 4px',t(label)+' ('+list.length+')'));
-        const grid = el('div','display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,108px),1fr));gap:6px;max-height:45vh;overflow:auto;padding:6px;background:var(--nt-surface-2);border-radius:5px');
+        const grid = el('div','display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,132px),1fr));grid-auto-rows:auto;align-items:stretch;gap:8px;min-height:0;height:auto;max-height:none;overflow:visible;padding:8px;background:var(--nt-surface-2);border-radius:5px');
         list.forEach(p => {
             const admin = portValue(p,'admin_status'), oper = portValue(p,'oper_status');
             const state = admin === 2 ? t('faceplate.admin_disabled') : t(stateKeys[oper] || 'faceplate.missing');
             const name = portValue(p,'if_name') || portValue(p,'if_descr') || t('faceplate.missing');
-            const b = el('button','display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:8px 4px;border:1px solid var(--nt-line);border-radius:4px;background:var(--nt-surface);color:var(--nt-text);font-size:11px',String(name)+' #'+String(p.ifindex));
+            const b = el('button','display:flex;flex-direction:column;align-items:center;justify-content:flex-start;box-sizing:border-box;gap:5px;width:100%;min-width:0;min-height:92px;height:auto;max-height:none;line-height:1.35;white-space:normal;overflow:visible;overflow-wrap:anywhere;padding:8px 6px;border:1px solid var(--nt-line);border-radius:4px;background:var(--nt-surface);color:var(--nt-text);font-size:11px');
             b.type = 'button';
             b.setAttribute('aria-pressed','false');
             buttons.push(b);
+            b.appendChild(el('span','display:block;flex:none;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;font-weight:600',String(name)));
+            b.appendChild(el('span','display:block;flex:none;font-size:10px;color:var(--nt-muted)','#'+String(p.ifindex)));
             if (neutral) {
-                const symbol = el('span','display:block;width:28px;height:20px;border:2px solid currentColor;border-radius:4px;opacity:.65');
+                const symbol = el('span','display:block;flex:none;box-sizing:border-box;width:28px;height:20px;min-height:20px;border:2px solid currentColor;border-radius:4px;opacity:.65');
                 symbol.setAttribute('aria-hidden','true');
                 b.appendChild(symbol);
             }
             b.appendChild(stateMarker(admin,oper,state));
             if (neutral && p.aggregation_ifindex) b.appendChild(el('span','font-size:10px',t('faceplate.parent_lag')+' #'+String(p.aggregation_ifindex)));
-            if (!neutral) b.appendChild(el('span','font-size:10px',Array.isArray(p.members)&&p.members.length ? t('faceplate.members')+': '+p.members.map(String).join(', ') : t('faceplate.members_unknown')));
+            if (!neutral) b.appendChild(el('span','display:block;flex:none;width:100%;white-space:normal;overflow-wrap:anywhere;font-size:10px',Array.isArray(p.members)&&p.members.length ? t('faceplate.members')+': '+p.members.map(String).join(', ') : t('faceplate.members_unknown')));
             b.addEventListener('click',()=>{
                 buttons.forEach(other=>{other.setAttribute('aria-pressed',String(other===b));other.style.outline=other===b?'2px solid #60a5fa':'none';});
                 const card = portCard(p,labels);
