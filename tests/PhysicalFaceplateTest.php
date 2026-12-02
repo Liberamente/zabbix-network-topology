@@ -210,4 +210,34 @@ foreach ($cases as [$model,$oid,$descr,$copper,$uplinks,$connector,$prefix,$mana
     check(PhysicalFaceplate::project($bad,$catalog)===null,'wrong description '.$model);
 }
 
+// HPE mixed connector profile: exact aliases, no inference from ifIndex.
+$hpe = ['device_identity_evidence'=>['partial'=>['sysobjectid'=>'1.3.6.1.4.1.25506.11.1.180'],
+    'complete'=>null,'conflict'=>false,'incomplete'=>true,
+    'sysdescr'=>"Synthetic software\r\nHPE OfficeConnect 1950-24G-2SFP+-2XGT\r\nSynthetic copyright"],
+    'faceplate_tags'=>[['tag'=>'nt:faceplate','value'=>'hpe-jg960a']],'ports'=>[]];
+for ($n=28;$n>=1;$n--) {
+    $hpe['ports'][]=['ifindex'=>(string)(2000+$n),'kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>($n<=24?'GigabitEthernet1/0/':'Ten-GigabitEthernet1/0/').$n]]];
+}
+$hpe['ports'][]=['ifindex'=>'9001','kind'=>'aggregation','fields'=>['if_name'=>['value'=>'Bridge-Aggregation1']]];
+$before=$hpe;
+$r=PhysicalFaceplate::project($hpe,$catalog);
+check($r!==null && $r['recognition']==='host_tag' && !$r['validated'],'HPE tagged provisional profile');
+check(count($r['slots'])===28,'HPE 28 slots');
+for ($n=1;$n<=28;$n++) {
+    $slot=$r['slots'][$n-1];
+    check($slot['ifindex']===(string)(2000+$n) && $slot['connector']===($n===25||$n===26?'sfp+':'rj45'),'HPE mixed mapping '.$n);
+}
+check($r['unmapped_ifindices']===['9001'] && $hpe===$before,'HPE aggregation retained');
+$bad=$hpe; $bad['faceplate_tags']=[];
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE incomplete automatic rejected');
+$bad['device_identity_evidence']['incomplete']=false;
+check((PhysicalFaceplate::project($bad,$catalog)['recognition']??null)==='snmp_sysdescr','HPE automatic profile');
+$bad=$hpe; array_shift($bad['ports']);
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE missing uplink');
+$bad=$hpe; $bad['ports'][0]['fields']['if_name']['value']='Ten-GigabitEthernet2/0/28';
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE stack member mismatch');
+$bad=$hpe; $bad['device_identity_evidence']['sysdescr']='Other model';
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE contradictory description');
+
 echo "PhysicalFaceplateTest PASS\n";
