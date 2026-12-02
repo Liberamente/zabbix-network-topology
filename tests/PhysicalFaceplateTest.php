@@ -147,6 +147,7 @@ for ($n = 1; $n <= 8; $n++) {
     check($slot['connector'] === 'sfp+' && $slot['row'] === 0 && $slot['column'] === $n-1
         && $slot['ifindex'] === (string)(200+$n),'CRS309 ordered SFP+ '.$n);
 }
+check($r['slots'][0]['nominal_mbps'] === 10000 && $r['slots'][8]['nominal_mbps'] === 1000,'CRS309 nominal capacities');
 check($r['slots'][8]['connector'] === 'rj45' && $r['slots'][8]['ifindex'] === '110','CRS309 RJ45');
 check($r['unmapped_ifindices'] === ['310','311'] && $mikrotik === $before,'CRS309 logical interfaces preserved');
 $tagged = $mikrotik;
@@ -224,6 +225,7 @@ $before=$hpe;
 $r=PhysicalFaceplate::project($hpe,$catalog);
 check($r!==null && $r['recognition']==='host_tag' && !$r['validated'],'HPE tagged provisional profile');
 check(count($r['slots'])===28,'HPE 28 slots');
+check($r['slots'][23]['nominal_mbps']===1000 && $r['slots'][24]['nominal_mbps']===10000 && $r['slots'][27]['nominal_mbps']===10000,'HPE nominal capacities include copper 10G');
 for ($n=1;$n<=28;$n++) {
     $slot=$r['slots'][$n-1];
     check($slot['ifindex']===(string)(2000+$n) && $slot['connector']===($n===25||$n===26?'sfp+':'rj45'),'HPE mixed mapping '.$n);
