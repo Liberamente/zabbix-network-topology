@@ -30,3 +30,23 @@ The current candidate status is intentionally not accepted as a production
 release authorization. Installation, filesystem transaction and rollback,
 native/Docker service adapters, and runtime health checks are separate
 P7.2 steps. Do not use a successful validation as evidence of deployment.
+
+## Offline transaction engine (P7.2-A2)
+
+Experimental filesystem-only engine for isolated testing. Requires Linux,
+Python 3, explicit modules directory and a private, operator-owned state
+ directory outside the entire webroot on the same filesystem. The frontend
+must be quiesced before any write command; --offline-confirmed is an operator
+assertion, not a service health check. Do not use in production before native
+and Docker adapters, permissions/SELinux and runtime smoke tests are validated.
+
+Commands: plan, install, update, verify, status, rollback. Supply --modules
+and --state for every command, and --distribution plus --expected-commit
+for plan/install/update. --widgets all (default) or none; existing widgets
+cannot be silently left behind. --update-plan selects update semantics for plan.
+Write commands require --offline-confirmed. Backups and journal stay in the
+private state directory. Rollback restores the last transaction, including
+an interrupted apply, but refuses unexpected external modifications. Do not
+remove state directories manually. The engine does not reload services,
+register modules, alter DB/configuration, or remove legacy directories.
+Multi-directory swaps are not globally atomic; maintenance isolation is required.
