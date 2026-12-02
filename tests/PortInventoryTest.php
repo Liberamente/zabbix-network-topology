@@ -75,6 +75,46 @@ foreach (['lastclock'=>$now-93601,'delay'=>'{$POLL}','preprocessing'=>[['type'=>
     check($rows,[]);
 }
 
+// Standard ifHighSpeed pipelines may retain unchanged samples for one hour.
+$speed = ['lastclock'=>$now-1800,'delay'=>'5m',
+    'snmp_oid'=>'get[1.3.6.1.2.1.31.1.1.1.15.17]',
+    'preprocessing'=>[['type'=>'1','params'=>'1000000'],['type'=>'20','params'=>'1h']]];
+$baseSpeed = [sample('net.if.type[17]',6)];
+$readSpeed = static function(array $extra, $value = 1000000000) use ($baseSpeed,$now) {
+    $rows = PortInventory::build(array_merge($baseSpeed,[sample('net.if.speed[ifHighSpeed.17]',$value,$extra)]),'1',$now);
+    return $rows[0]['fields']['speed_bps']['value'] ?? null;
+};
+check($readSpeed($speed),1000000000.0);
+check($readSpeed(array_replace($speed,['lastclock'=>$now-4200])),1000000000.0);
+check($readSpeed(array_replace($speed,['lastclock'=>$now-4201])),null);
+check($readSpeed($speed,0),null);
+check($readSpeed($speed,4294967295),null);
+foreach (['snmp_oid'=>'get[1.3.6.1.2.1.31.1.1.1.15.18]',
+    'delay'=>'{$POLL}','units'=>'Mbps','hostid'=>'2','state'=>'1','status'=>'1',
+    'preprocessing'=>[['type'=>'1','params'=>'1000'],['type'=>'20','params'=>'1h']]] as $field=>$value) {
+    check($readSpeed(array_replace($speed,[$field=>$value])),null);
+}
+$dependent = array_replace($speed,['type'=>'18','delay'=>'0','snmp_oid'=>'',
+    'snmp_master_verified'=>true,'snmp_master_delay'=>'1m',
+    'snmp_master_oid'=>'walk[1.3.6.1.2.1.31.1.1.1.15]',
+    'preprocessing'=>array_merge([['type'=>'28','params'=>"1.3.6.1.2.1.31.1.1.1.15.17\n0"]],$speed['preprocessing'])]);
+check($readSpeed($dependent,10000000000),10000000000.0);
+check($readSpeed(array_replace($dependent,['lastclock'=>$now-3721])),null);
+foreach (['snmp_master_verified'=>false,'snmp_master_delay'=>'0',
+    'snmp_master_oid'=>'walk[1.3.6.1.2.1.31.1.1.1.14]',
+    'preprocessing'=>array_merge([['type'=>'28','params'=>"1.3.6.1.2.1.31.1.1.1.15.18\n0"]],$speed['preprocessing'])] as $field=>$value) {
+    check($readSpeed(array_replace($dependent,[$field=>$value])),null);
+}
+$rows = PortInventory::build(array_merge($baseSpeed,[
+    sample('net.if.speed[ifHighSpeed.17]',1000000000,$speed),
+    sample('net.if.speed[17]',10000000000),
+    sample('net.if.status[17]',1,$speed),
+    sample('net.if.in[17]',100,$speed)
+]),'1',$now);
+check(isset($rows[0]['fields']['speed_bps']),false);
+check(isset($rows[0]['fields']['oper_status']),false);
+check(isset($rows[0]['fields']['in_bps']),false);
+
 // Synthetic HPE static trunk set: group IDs intentionally differ from labels.
 $hpe = [
     sample('net.if.type[11]',6), sample('ifName[11]','11'),
