@@ -85,6 +85,31 @@ class Engine:
         require(self.modules.stat().st_dev == self.state.stat().st_dev,
                 "State and modules must be on the same filesystem for atomic renames")
         self.journal = self.state / "journal.json"
+        self._session_active = False
+
+    @contextlib.contextmanager
+    def session(self):
+        # Same lock as standalone mutations; session owner may call apply/rollback.
+        require(not self._session_active, "Nested session is unsupported")
+        with self.lock():
+            self._session_active = True
+            try:
+                yield
+            finally:
+                self._session_active = False
+
+    @contextlib.contextmanager
+    def mutation(self):
+        if self._session_active:
+            yield
+        else:
+            with self.lock():
+                pending = self.state / "orchestration.json"
+                require(not pending.is_symlink(), "Unsafe orchestration journal")
+                if pending.exists():
+                    require(json.loads(pending.read_text()).get("phase") in ("committed", "restored"),
+                            "Recover pending orchestration first")
+                yield
 
     @contextlib.contextmanager
     def lock(self):
@@ -134,7 +159,7 @@ class Engine:
         return {"source_commit": commit, "ids": ids, "previous": previous}
 
     def apply(self, distribution, commit, selection, update=False, pin=None):
-        with self.lock():
+        with self.mutation():
             prior = self.status()
             require(prior["phase"] in ("unmanaged", "committed", "rolled_back"), "Recover interrupted transaction first")
             # Validate before making any private snapshot, then revalidate the exact copied bytes.
@@ -238,7 +263,7 @@ class Engine:
         return journal
 
     def rollback(self):
-        with self.lock():
+        with self.mutation():
             journal = self.status()
             require(journal["phase"] in ("committed", "applying", "rolling_back"), "No recoverable transaction")
             return self._restore(journal)

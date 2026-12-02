@@ -102,3 +102,17 @@ not a production installer. Durable orchestration journal, crash recovery,
 service discovery and real isolated runtime tests remain pending. A stopped
 service may remain stopped after an initial stop failure; manual recovery
 must be available. Do not execute against production.
+
+## P7.2-A6 — Persistent orchestration prototype
+
+The new Recovery library records service transitions before stopping services,
+applying files and restarting. Explicit recovery rolls back only the related
+filesystem transaction, then checks the restored frontend. Standalone engine
+mutations reject pending orchestration and share the engine session lock.
+The session is single-threaded and for cooperating local processes using the
+same state directory only; it is not a distributed or service-manager lock.
+Initial frontend health and stable target identity must be verified by the
+caller. Tests simulate interruption, not power loss. Production CLI, concrete
+metadata and authenticated health policies, and isolated real-service tests
+remain required. The older orchestration library is not a substitute for this
+persistent coordinator. Do not mix the two in a deployment.
