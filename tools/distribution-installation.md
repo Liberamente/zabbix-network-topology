@@ -84,3 +84,21 @@ service identity, SELinux/ownership policy, and authenticated frontend
 health checks are still required. Process termination across service and
 filesystem operations is not yet covered by a durable orchestration journal.
 Do not call this coordinator against a live frontend.
+
+## P7.2-A5 — Explicit service adapter primitives
+
+Experimental library adapters use explicit systemd service units or a full
+Docker container ID and exact writable local modules bind mount. No shell
+interpolation or automatic unit discovery. Native stop order is explicit;
+start order is reversed. Docker inspection selects identity, mounts and state
+only. The separate maintenance lease serializes cooperating orchestrators
+using the same private state directory. It does not exclude external service
+managers or direct transaction commands.
+
+Target validation, file ownership/SELinux preparation and authenticated
+frontend health are mandatory caller callbacks; no default success callback
+is supplied. Tests use synthetic command runners only. These primitives are
+not a production installer. Durable orchestration journal, crash recovery,
+service discovery and real isolated runtime tests remain pending. A stopped
+service may remain stopped after an initial stop failure; manual recovery
+must be available. Do not execute against production.
