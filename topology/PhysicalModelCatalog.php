@@ -87,6 +87,29 @@ final class PhysicalModelCatalog {
                 'slots'=>$slots
             ];
         }
+        // HPE 1950 JG960A: 25-26 SFP+, 27-28 1/10GBASE-T.
+        // HPE Getting Started Guide 5998-8110, figure 33; HPE community
+        // JG960A trunk configuration confirms SFP+ interface names 25/26.
+        $slots = [];
+        for ($n = 1; $n <= 24; $n++) {
+            $slots[] = ['id'=>(string)$n,'connector'=>'rj45',
+                'row'=>($n-1)%2,'column'=>intdiv($n-1,2),
+                'if_names'=>['GigabitEthernet1/0/'.$n]];
+        }
+        for ($n = 25; $n <= 28; $n++) {
+            $slots[] = ['id'=>(string)$n,'connector'=>$n<=26?'sfp+':'rj45',
+                'row'=>1,'column'=>$n-13,
+                'if_names'=>['Ten-GigabitEthernet1/0/'.$n]];
+        }
+        foreach (self::identityRules() as $rule) {
+            if ($rule['id'] !== 'hpe-jg960a') continue;
+            $profiles[] = ['id'=>$rule['id'],'tag_only'=>true,'validated'=>false,
+                'automatic_sysdescr_pattern'=>$rule['pattern'],
+                'identity'=>['vendor'=>$rule['vendor'],'model'=>$rule['model'],
+                    'sysobjectid'=>$rule['oid']],
+                'source'=>'Provisional schematic; HPE Getting Started Guide 5998-8110 figure 33; https://community.networking.hpe.com/discussion/hp-1950-24g-jg960a-switch-setting-trunks',
+                'slots'=>$slots];
+        }
         return $profiles;
     }
 }
