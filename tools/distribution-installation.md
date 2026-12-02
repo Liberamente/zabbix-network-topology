@@ -69,3 +69,18 @@ the intended local daemon. Only a writable bind mount directly covering the
 container modules directory is accepted; named volumes, remote daemons and
 nested mounts require separate validation. Service stop/start, SELinux
 relabeling, ownership policy and authenticated runtime checks remain pending.
+
+## P7.2-A4 — Experimental orchestration contract
+
+The coordinator defines service isolation, filesystem preparation, restart,
+health verification and recovery ordering. Six synthetic scenarios exercise
+success and failure paths. A failed staging operation must not roll back an
+older unrelated transaction. If service isolation cannot be certified, the
+coordinator refuses a filesystem rollback.
+
+This is a library prototype, not an executable production installer. Real
+native and Docker adapters, exclusive maintenance lease implementation,
+service identity, SELinux/ownership policy, and authenticated frontend
+health checks are still required. Process termination across service and
+filesystem operations is not yet covered by a durable orchestration journal.
+Do not call this coordinator against a live frontend.
