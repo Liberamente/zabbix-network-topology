@@ -99,9 +99,8 @@ bundle-drift:
     - apk add --no-cache git
   script:
     - npm ci
-    - npm run build
-    # Exit 1, wenn das eingecheckte Bundle nicht zu den Quellmodulen passt.
-    - git diff --exit-code -- assets/js/dist/nt-bundle.js
+    # Verify all generated frontend and widget files against the commit.
+    - npm run ci:bundle-drift
 
 # Bewacht die zwei bewussten Duplikate: die Health-Score-Formel (Hauptmodul vs.
 # Widget) und den geteilten Datenzugriff, der in vier Widget-Dateien liegt. Die
