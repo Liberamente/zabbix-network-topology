@@ -165,4 +165,49 @@ foreach (['wrong_oid','wrong_descr','missing_port','extra_port','duplicate_name'
     check(PhysicalFaceplate::project($bad,$catalog) === null,'CRS309 rejects '.$case);
 }
 
+// Multivendor schematic profiles, synthetic data only.
+$cases = [
+    ['hp-j9729a','1.3.6.1.4.1.11.2.3.7.11.155','HP J9729A 2920-48G-POE+ Switch, revision synthetic',44,4,'combo','',true],
+    ['hp-j9775a','1.3.6.1.4.1.11.2.3.7.11.139','HP J9775A 2530-48G Switch, revision synthetic',48,4,'sfp','',false],
+    ['aruba-jl261a','1.3.6.1.4.1.11.2.3.7.11.181.24','Aruba JL261A 2930F-24G-PoE+-4SFP Switch, revision synthetic',24,4,'sfp','',false],
+    ['aruba-jl262a','1.3.6.1.4.1.11.2.3.7.11.181.25','Aruba JL262A 2930F-48G-PoE+-4SFP Switch, revision synthetic',48,4,'sfp','',false],
+    ['zyxel-gs1900-24','1.3.6.1.4.1.890.1.15','GS1900-24',24,2,'sfp','GigabitEthernet',false]
+];
+foreach ($cases as [$model,$oid,$descr,$copper,$uplinks,$connector,$prefix,$management]) {
+    $fixture = ['device_identity_evidence'=>['partial'=>['sysobjectid'=>$oid],
+        'complete'=>null,'conflict'=>false,'incomplete'=>true,'sysdescr'=>$descr],
+        'faceplate_tags'=>[['tag'=>'nt:faceplate','value'=>$model]],'ports'=>[]];
+    for ($n = $copper+$uplinks; $n >= 1; $n--) {
+        $fixture['ports'][] = ['ifindex'=>(string)(1000+$n),'kind'=>'ethernet_candidate',
+            'fields'=>['if_name'=>['value'=>$prefix.$n]]];
+    }
+    if ($management) $fixture['ports'][] = ['ifindex'=>'9000','kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>'oobm0']]];
+    $fixture['ports'][] = ['ifindex'=>'9001','kind'=>'aggregation',
+        'fields'=>['if_name'=>['value'=>'lag-fixture']]];
+    $before = $fixture;
+    $result = PhysicalFaceplate::project($fixture,$catalog);
+    check($result !== null && $result['recognition'] === 'host_tag' && !$result['validated'],'tagged '.$model);
+    check(count($result['slots']) === $copper+$uplinks+(int)$management,'slot count '.$model);
+    for ($n=1; $n<=$copper+$uplinks; $n++) {
+        $slot = $result['slots'][$n-1];
+        check($slot['ifindex'] === (string)(1000+$n) && $slot['connector'] === ($n<=$copper?'rj45':$connector),'mapping '.$model.' '.$n);
+    }
+    if ($management) {
+        $slot = $result['slots'][$copper+$uplinks];
+        check($slot['id']==='OOBM' && $slot['ifindex']==='9000','management separate');
+    }
+    check($result['unmapped_ifindices']===['9001'] && $fixture===$before,'aggregation retained '.$model);
+    $bad=$fixture; $bad['faceplate_tags']=[];
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'incomplete automatic blocked '.$model);
+    $bad['device_identity_evidence']['incomplete']=false;
+    check((PhysicalFaceplate::project($bad,$catalog)['recognition']??null)==='snmp_sysdescr','automatic '.$model);
+    $bad=$fixture; array_shift($bad['ports']);
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'missing port '.$model);
+    $bad=$fixture; $bad['device_identity_evidence']['conflict']=true;
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'conflict '.$model);
+    $bad=$fixture; $bad['device_identity_evidence']['sysdescr']='Other model';
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'wrong description '.$model);
+}
+
 echo "PhysicalFaceplateTest PASS\n";
