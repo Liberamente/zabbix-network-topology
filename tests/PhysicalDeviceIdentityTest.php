@@ -58,7 +58,8 @@ check(!$e['conflict'] && $e['partial'] === [] && $e['complete'] === null,'absent
 $bad = $items; $bad[] = sample($prefix.'13.10','Other');
 check(PhysicalDeviceIdentity::evidence($bad,'100',$now)['conflict'],'conflicting model retained');
 $bad = [$items[0],$items[4]];
-check(PhysicalDeviceIdentity::evidence($bad,'100',$now)['conflict'],'unclassified identity blocks fallback');
+$e = PhysicalDeviceIdentity::evidence($bad,'100',$now);
+check(!$e['conflict'] && $e['incomplete'] && $e['complete'] === null,'unclassified identity stays incomplete, not contradictory');
 
 $static = $items;
 $static[0] = array_replace($static[0],['lastclock'=>$now-36000,'delay'=>'15m','preprocessing'=>[['type'=>'20','params'=>'12h']]]);
