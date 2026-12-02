@@ -24,6 +24,8 @@ final class PhysicalPortLayout {
             $row = $slot['row'] ?? null;
             $col = $slot['column'] ?? null;
             $aliases = $slot['if_names'] ?? null;
+            $nominal = $slot['nominal_mbps'] ?? null;
+            if ($nominal !== null && (!is_int($nominal) || !in_array($nominal,[10,100,1000,2500,5000,10000,25000,40000,50000,100000,200000,400000,800000],true))) return null;
             if (!is_string($id) || $id === '' || isset($ids[$id])
                     || !in_array($kind, ['rj45','sfp','sfp+','combo'], true)
                     || !is_int($row) || !is_int($col)
@@ -39,6 +41,7 @@ final class PhysicalPortLayout {
             }
             $result[$id] = ['id'=>$id,'connector'=>$kind,'row'=>$row,
                 'column'=>$col,'port'=>null];
+            if ($nominal !== null) $result[$id]['nominal_mbps'] = $nominal;
         }
         $unmapped = [];
         $indices = [];
