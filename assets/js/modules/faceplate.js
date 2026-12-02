@@ -117,7 +117,9 @@ export function physicalSlots(layout, ports) {
             if (port.kind !== 'ethernet_candidate') return null;
             used.add(s.ifindex);
         }
-        slots.push({id:s.id,connector:s.connector,row:s.row,column:s.column,port});
+        const nominal = s.nominal_mbps ?? null;
+        if (nominal !== null && ![10,100,1000,2500,5000,10000,25000,40000,50000,100000,200000,400000,800000].includes(nominal)) return null;
+        slots.push({id:s.id,connector:s.connector,row:s.row,column:s.column,port,nominal_mbps:nominal});
     }
     return slots;
 }
@@ -183,6 +185,10 @@ function renderPhysical(layout, ports, labels) {
             graphic.style.display = 'block';
             graphic.style.margin = '3px auto';
             b.appendChild(graphic);
+        }
+        if (s.nominal_mbps !== null) {
+            const capacity = s.nominal_mbps >= 1000 ? (s.nominal_mbps / 1000) + ' Gbit/s' : s.nominal_mbps + ' Mbit/s';
+            b.appendChild(el('div','font-size:10px;color:#cbd5e1',t('faceplate.nominal_capacity') + ': ' + capacity));
         }
         const marker = stateMarker(admin,oper,state);
         b.appendChild(marker);
