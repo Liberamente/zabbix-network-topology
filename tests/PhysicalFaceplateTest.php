@@ -242,4 +242,16 @@ check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE stack member mismatc
 $bad=$hpe; $bad['device_identity_evidence']['sysdescr']='Other model';
 check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE contradictory description');
 
+// Nominal metadata is optional and cannot change telemetry or slot mapping.
+$capacityFixture = $mikrotik;
+$capacityBefore = $capacityFixture;
+$capacityResult = PhysicalFaceplate::project($capacityFixture,$catalog);
+check($capacityResult !== null && $capacityResult['slots'][0]['nominal_mbps'] === 10000,'nominal capacity carried to API output');
+check($capacityFixture === $capacityBefore,'nominal capacity leaves inventory unchanged');
+$invalidCatalog = $catalog;
+foreach ($invalidCatalog as &$entry) {
+    if ($entry['id'] === 'mikrotik-crs309') $entry['slots'][0]['nominal_mbps'] = '10000';
+}
+unset($entry);
+check(PhysicalFaceplate::project($capacityFixture,$invalidCatalog) === null,'invalid nominal metadata rejected');
 echo "PhysicalFaceplateTest PASS\n";
