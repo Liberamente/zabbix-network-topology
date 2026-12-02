@@ -158,7 +158,7 @@ function renderPhysical(layout, ports, labels) {
     const root = el('div','margin:8px 0;border:1px solid var(--nt-line);border-radius:5px;padding:6px');
     root.appendChild(el('div','font-weight:600;margin-bottom:5px',t(layout.validated === true ? 'faceplate.physical' : 'faceplate.provisional')));
     const recognition = layout.recognition === 'host_tag' ? t('faceplate.recognition_tag') :
-        layout.recognition === 'snmp' ? t('faceplate.recognition_snmp') : t('faceplate.recognition_unknown');
+        ['snmp','snmp_sysdescr'].includes(layout.recognition) ? t('faceplate.recognition_snmp') : t('faceplate.recognition_unknown');
     root.appendChild(el('div','font-size:11px;color:var(--nt-muted)',recognition));
     const identity = layout.identity || {};
     root.appendChild(el('div','font-size:11px;overflow-wrap:anywhere', [identity.vendor,identity.model,identity.revision].filter(v => typeof v === 'string').join(' ')));
@@ -415,6 +415,16 @@ export function createFaceplate(hostid, dataUrl, labels = new Map()) {
                 tile.appendChild(el('strong','display:block;font-size:18px',String(n)));tile.appendChild(el('span','font-size:11px',label));summary.appendChild(tile);
             });
             body.appendChild(summary);
+            // Descriptive recognition does not validate connector geometry.
+            const model = data.recognized_model;
+            if (!data.truncated && model && model.recognition === 'snmp_sysdescr'
+                    && typeof model.vendor === 'string' && model.vendor.length > 0 && model.vendor.length <= 128
+                    && typeof model.model === 'string' && model.model.length > 0 && model.model.length <= 128) {
+                const identity = el('div','margin:8px 0;padding:8px;border:1px solid var(--nt-line);border-radius:5px;overflow-wrap:anywhere');
+                identity.appendChild(el('strong','display:block',model.vendor+' '+model.model));
+                identity.appendChild(el('div','font-size:11px;color:var(--nt-muted)',t('faceplate.model_recognized')));
+                body.appendChild(identity);
+            }
             const physical=!data.truncated?renderPhysical(data.physical_layout,data.ports,labels):null;
             const generic=!physical&&!data.truncated?renderGeneric(data.ports,labels):null;
             const tabs=el('div','display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px');

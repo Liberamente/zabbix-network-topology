@@ -34,6 +34,7 @@ export default {
     'faceplate.combo_shared': "Gemeinsamer Port; aktives Medium unbekannt",
     'faceplate.recognition_tag': "Profil durch administratives Host-Tag ausgewählt",
     'faceplate.recognition_snmp': "Profil durch SNMP identifiziert",
+    'faceplate.model_recognized': "Modell durch SNMP (sysObjectID und sysDescr) identifiziert; die physische Geometrie wird separat bewertet.",
     'faceplate.recognition_unknown': "Erkennungsmethode nicht verfügbar",
     'faceplate.unmonitored': "Nicht überwacht",
     'faceplate.admin_disabled': "Administrativ deaktiviert",

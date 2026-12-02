@@ -137,11 +137,21 @@ assert.deepEqual(genericPorts([...syntheticPorts,...fixture.ports.slice(1)]).map
 assert.deepEqual(syntheticPorts.map(p=>p.ifindex),['10','2','1']);
 assert.equal(renderGeneric(fixture.ports.filter(p=>['vlan','logical','unknown'].includes(p.kind)),new Map()),null);
 assert.equal(renderGeneric([],new Map()),null);
+fixture.recognized_model={vendor:'Synthetic',model:'<script>model</script>',recognition:'snmp_sysdescr',geometry_verified:false,port_mapping_verified:false};
+await reopen();
+assert.ok(flatten(getDialog()).includes('Synthetic <script>model</script>'));
+assert.ok(flatten(getDialog()).includes('Model identified by SNMP'));
+assert.ok(flatten(getDialog()).includes('Generic faceplate'));
+assert.equal(find(getDialog(),n=>n.tag==='script'),undefined);
+clickLabel('Table view');
+assert.ok(flatten(getDialog()).includes('Model identified by SNMP'));
 fixture.truncated=true;
 await reopen();
 assert.ok(find(getDialog(),n=>n.tag==='table'));
 assert.ok(!flatten(getDialog()).includes('Generic faceplate'));
+assert.ok(!flatten(getDialog()).includes('Model identified by SNMP'));
 delete fixture.truncated;
+delete fixture.recognized_model;
 fixture.physical_layout={...layout,recognition:'host_tag'};
 await reopen();
 assert.ok(flatten(getDialog()).includes('Verified physical faceplate'));
@@ -160,6 +170,11 @@ const combo=find(getDialog(),n=>n.tag==='button'&&n.textContent==='1 · RJ45 / S
 assert.ok(combo);
 assert.equal(combo.children.find(n=>n.tag==='svg').children.length,2);
 assert.ok(flatten(combo).includes('Shared port; active medium unknown'));
+fixture.physical_layout={...layout,validated:false,recognition:'snmp_sysdescr'};
+await reopen();
+assert.ok(flatten(getDialog()).includes('Profile identified by SNMP'));
+assert.ok(flatten(getDialog()).includes('Provisional physical faceplate'));
+assert.ok(!flatten(getDialog()).includes('Verified physical faceplate'));
 for(const validated of [false,undefined,'true']) {
     fixture.physical_layout={...layout,validated,recognition:'snmp'};
     await reopen();
