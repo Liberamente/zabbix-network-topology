@@ -38,6 +38,7 @@ export default {
     'faceplate.incomplete': "Graph or inventory incomplete; neighbors may be missing.",
     'faceplate.empty': "No current interface data",
     'faceplate.ethernet': "Ethernet candidates",
+    'faceplate.wireless': "Wireless interfaces",
     'faceplate.lag': "Link aggregation (LAG)",
     'faceplate.vlan': "VLAN interfaces",
     'faceplate.logical': "Logical interfaces",

@@ -318,4 +318,16 @@ $bad = $mixed;
 $bad[14]['lastclock'] = $now-901;
 check(PortInventory::build(array_merge($bad,[$mixedStack]),'1',$now)[5]['kind'],'unknown');
 
+// Standard IF-MIB classification; synthetic values, no physical radio inference.
+$wireless = PortInventory::build([
+    sample('nt.if.type', ".1.3.6.1.2.1.2.2.1.3.1 = INTEGER: 6\n.1.3.6.1.2.1.2.2.1.3.2 = INTEGER: 71\n.1.3.6.1.2.1.2.2.1.3.3 = INTEGER: 71\n.1.3.6.1.2.1.2.2.1.3.4 = INTEGER: 23\n.1.3.6.1.2.1.2.2.1.3.5 = INTEGER: 1"),
+    sample('nt.if.adminstatus', ".1.3.6.1.2.1.2.2.1.7.2 = INTEGER: 1\n.1.3.6.1.2.1.2.2.1.7.3 = INTEGER: 2"),
+    sample('nt.if.descr', ".1.3.6.1.2.1.2.2.1.2.2 = STRING: \"fixture-wlan-a\"\n.1.3.6.1.2.1.2.2.1.2.3 = STRING: \"fixture-wlan-b\"")
+], '1', $now);
+check(array_column($wireless,'kind'),['ethernet_candidate','wireless','wireless','logical','unknown']);
+check($wireless[1]['connector_confirmed'],false);
+check($wireless[1]['position'],null);
+check($wireless[2]['fields']['admin_status']['value'],2);
+check($wireless[1]['fields']['if_descr']['value'],'fixture-wlan-a');
+check(PortInventory::build([sample('net.if.type[1]',71),sample('net.if.type[1]',6)],'1',$now)[0]['kind'],'unknown');
 echo "Port inventory scope, evidence and unknown-value tests PASS\n";
