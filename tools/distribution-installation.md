@@ -116,3 +116,29 @@ caller. Tests simulate interruption, not power loss. Production CLI, concrete
 metadata and authenticated health policies, and isolated real-service tests
 remain required. The older orchestration library is not a substitute for this
 persistent coordinator. Do not mix the two in a deployment.
+
+## P7.2-A7 — Unified synthetic laboratory CLI
+
+The CLI integrates distribution planning, filesystem transactions and durable
+service orchestration in a private synthetic lab. It never invokes systemctl
+or Docker. Example on an isolated Linux test machine:
+
+```bash
+LAB=$(mktemp -d)
+chmod 700 "$LAB"
+printf 'NT SYNTHETIC LAB ONLY\n' > "$LAB/.nt-synthetic-lab"
+mkdir -p "$LAB/webroot/modules"
+mkdir -m 700 "$LAB/state"
+python3 tools/nt-frontend-cli.py check --lab-root "$LAB"
+python3 tools/nt-frontend-cli.py plan --lab-root "$LAB" --distribution "$DIST" --expected-commit "$SHA"
+python3 tools/nt-frontend-cli.py install --lab-root "$LAB" --distribution "$DIST" --expected-commit "$SHA" --synthetic-confirmed
+python3 tools/nt-frontend-cli.py verify --lab-root "$LAB"
+```
+
+Use status and recover for pending orchestration. Recovery is not a general
+rollback of a completed deployment; the standalone offline engine provides
+filesystem rollback separately. No production service adapter is exposed.
+The lab marker is an operator assertion, not a security sandbox. Never point
+it at existing frontend files. This is not a real Zabbix runtime test.
+Actual authenticated health, service isolation, SELinux, ownership policy and
+native/Docker isolated integration remain release blockers.
