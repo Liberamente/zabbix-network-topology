@@ -6,6 +6,21 @@ namespace Modules\NetworkTopology\Topology;
 
 /** Application-owned physical profiles; provisional layouts require explicit opt-in. */
 final class PhysicalModelCatalog {
+    /** Identification rules only: no assertion of physical geometry. */
+    public static function identityRules(): array {
+        return [
+            ['id'=>'cudy-gs2028ps4','vendor'=>'Cudy','model'=>'GS2028PS4-400W','oid'=>'1.3.6.1.4.1.27282.1.1','pattern'=>'~^GS2028PS4-400W$~iD'],
+            ['id'=>'hp-j9729a','vendor'=>'HP','model'=>'J9729A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.155','pattern'=>'~^HP J9729A 2920-48G-POE[+] Switch(?:,|$)~i'],
+            ['id'=>'hp-j9775a','vendor'=>'HP','model'=>'J9775A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.139','pattern'=>'~^HP J9775A 2530-48G Switch(?:,|$)~i'],
+            ['id'=>'mikrotik-crs309','vendor'=>'MikroTik','model'=>'CRS309-1G-8S+','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD'],
+            ['id'=>'hpe-jg960a','vendor'=>'HPE','model'=>'OfficeConnect 1950-24G-2SFP+-2XGT','oid'=>'1.3.6.1.4.1.25506.11.1.180','pattern'=>'~^HPE OfficeConnect 1950-24G-2SFP[+]-2XGT\\r?$~im'],
+            ['id'=>'zyxel-gs1900-24','vendor'=>'Zyxel','model'=>'GS1900-24','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1900-24$~iD'],
+            ['id'=>'zyxel-gs1920-48','vendor'=>'Zyxel','model'=>'GS1920-48','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1920-48$~iD'],
+            ['id'=>'aruba-jl261a','vendor'=>'Aruba','model'=>'JL261A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.181.24','pattern'=>'~^Aruba JL261A 2930F-24G-PoE[+]-4SFP Switch(?:,|$)~i'],
+            ['id'=>'aruba-jl262a','vendor'=>'Aruba','model'=>'JL262A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.181.25','pattern'=>'~^Aruba JL262A 2930F-48G-PoE[+]-4SFP Switch(?:,|$)~i']
+        ];
+    }
+
     public static function profiles(): array {
         // Schematic layout only; exact front-panel placement and revision
         // are pending field verification. Port names are exact IF-MIB aliases.

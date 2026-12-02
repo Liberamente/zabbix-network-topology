@@ -10,6 +10,28 @@ namespace Modules\NetworkTopology\Topology;
  * supplied by a browser. A sysObjectID alone may identify a product family.
  */
 final class PhysicalModelRegistry {
+    /** Separate descriptive recognition from physical-profile selection.
+     * Partial ENTITY-MIB fields are not silently overridden.
+     */
+    public static function recognize(array $evidence, array $rules): ?array {
+        if (($evidence['conflict'] ?? true) !== false || !is_array($evidence['partial'] ?? null)) return null;
+        $partial = $evidence['partial'];
+        $oid = $partial['sysobjectid'] ?? null;
+        $descr = $evidence['sysdescr'] ?? null;
+        if (!is_string($oid) || !is_string($descr)) return null;
+        $matches = [];
+        foreach ($rules as $rule) {
+            if (ltrim($oid, '.') !== $rule['oid'] || preg_match($rule['pattern'], $descr) !== 1) continue;
+            foreach (['vendor','model'] as $field) {
+                if (isset($partial[$field]) && strcasecmp($partial[$field], $rule[$field]) !== 0) continue 2;
+            }
+            $matches[] = ['id'=>$rule['id'],'vendor'=>$rule['vendor'],'model'=>$rule['model'],
+                'sysobjectid'=>$rule['oid'],'recognition'=>'snmp_sysdescr',
+                'geometry_verified'=>false,'port_mapping_verified'=>false];
+        }
+        return count($matches) === 1 ? $matches[0] : null;
+    }
+
     public static function select(array $identity, array $profiles): ?array {
         $vendor = $identity['vendor'] ?? null;
         $model = $identity['model'] ?? null;

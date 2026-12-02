@@ -7,6 +7,8 @@ namespace Modules\NetworkTopology\Actions;
 use API;
 use Modules\NetworkTopology\Topology\PortInventory;
 use Modules\NetworkTopology\Topology\PhysicalDeviceIdentity;
+use Modules\NetworkTopology\Topology\PhysicalModelRegistry;
+use Modules\NetworkTopology\Topology\PhysicalModelCatalog;
 use Modules\NetworkTopology\Topology\LldpPortIdIdentity;
 
 /** On-demand, read-only interface inventory for one visible monitored host. */
@@ -67,7 +69,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             'selectPreprocessing'=>['type','params'],
             'hostids'=>[$hostid], 'monitored'=>true,
             'filter'=>['type'=>[20,18]],
-            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.if.','nt.lag.attached','nt.hpe.trunk.group','nt.hpe.trunk.type','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype','system.objectid','sysObjectID','entPhysicalClass','entPhysicalHardwareRev','entPhysicalMfgName','entPhysicalModelName','nt.entity.','system.hw.model','system.hw.version']],
+            'search'=>['key_'=>['net.if.','ifName','ifDescr','ifAlias','nt.fdb.ifname','nt.if.','nt.lag.attached','nt.hpe.trunk.group','nt.hpe.trunk.type','nt.lldp.local.portid','nt.lldp.local.portdesc','nt.lldp.local.portidsubtype','system.objectid','sysObjectID','system.descr','sysDescr','entPhysicalClass','entPhysicalHardwareRev','entPhysicalMfgName','entPhysicalModelName','nt.entity.','system.hw.model','system.hw.version']],
             'searchByAny'=>true, 'startSearch'=>true,
             'limit'=>self::MAX_ITEMS + 1
         ]);
@@ -136,6 +138,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
             'generated_at'=>$now,'max_age_seconds'=>900,
             'truncated'=>false,'ports'=>PortInventory::build($items,$hostid,$now),
             'device_identity'=>$evidence['complete'],
+            'recognized_model'=>PhysicalModelRegistry::recognize($evidence, PhysicalModelCatalog::identityRules()),
             'device_identity_evidence'=>$evidence,
             'faceplate_tags'=>$tags,
             'lldp_local_port_map'=>(object) ($localMap[$hostid] ?? [])
