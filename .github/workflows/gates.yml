@@ -93,6 +93,7 @@ jobs:
           python3 tests/FrontendTransactionTest.py
           python3 tests/FrontendPreflightTest.py
           python3 tests/FrontendOrchestrationTest.py
+          python3 tests/FrontendAdapterTest.py
       - name: layers
         run: node tools/check-layers.mjs
       - name: i18n
