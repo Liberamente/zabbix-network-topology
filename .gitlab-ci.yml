@@ -203,6 +203,7 @@ package:
     - python3 tests/FrontendOrchestrationTest.py
     - python3 tests/FrontendAdapterTest.py
     - python3 tests/FrontendRecoveryTest.py
+    - python3 tests/FrontendCLITest.py
 
 # Prueft, was verschiedene Benutzer auf DERSELBEN Karte sehen: geteilte Ebene,
 # persoenliche Abweichung pro Knoten, und wer in welche Ebene schreibt. Der
