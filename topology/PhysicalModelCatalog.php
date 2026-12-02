@@ -46,7 +46,7 @@ final class PhysicalModelCatalog {
         }
         $mikrotik[] = ['id'=>'ether1', 'connector'=>'rj45',
             'row'=>0, 'column'=>8, 'if_names'=>['ether1']];
-        return [$cudy, [
+        $profiles = [$cudy, [
             'id'=>'mikrotik-crs309','tag_only'=>true,'validated'=>false,
             'automatic_sysdescr_pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD',
             'identity'=>['vendor'=>'MikroTik','model'=>'CRS309-1G-8S+',
@@ -54,5 +54,39 @@ final class PhysicalModelCatalog {
             'source'=>'Provisional data connector layout; https://mikrotik.com/product/crs309_1g_8s_in',
             'slots'=>$mikrotik
         ]];
+        // Connector counts and exact interface aliases; row/column coordinates
+        // are schematic until each hardware revision is field-validated.
+        $definitions = [
+            'hp-j9729a'=>[44, 4, 'combo', '', true],
+            'hp-j9775a'=>[48, 4, 'sfp', '', false],
+            'aruba-jl261a'=>[24, 4, 'sfp', '', false],
+            'aruba-jl262a'=>[48, 4, 'sfp', '', false],
+            'zyxel-gs1900-24'=>[24, 2, 'sfp', 'GigabitEthernet', false]
+        ];
+        foreach (self::identityRules() as $rule) {
+            if (!isset($definitions[$rule['id']])) continue;
+            [$copper, $uplinks, $uplinkKind, $prefix, $management] = $definitions[$rule['id']];
+            $slots = [];
+            for ($n = 1; $n <= $copper + $uplinks; $n++) {
+                $slots[] = ['id'=>(string) $n,
+                    'connector'=>$n <= $copper ? 'rj45' : $uplinkKind,
+                    'row'=>($n - 1) % 2, 'column'=>intdiv($n - 1, 2),
+                    'if_names'=>[$prefix . $n]];
+            }
+            if ($management) {
+                $slots[] = ['id'=>'OOBM','connector'=>'rj45','row'=>0,
+                    'column'=>intdiv($copper + $uplinks, 2) + 1,
+                    'if_names'=>['oobm0']];
+            }
+            $profiles[] = [
+                'id'=>$rule['id'],'tag_only'=>true,'validated'=>false,
+                'automatic_sysdescr_pattern'=>$rule['pattern'],
+                'identity'=>['vendor'=>$rule['vendor'],'model'=>$rule['model'],
+                    'sysobjectid'=>$rule['oid']],
+                'source'=>'Provisional schematic; manufacturer model specifications and explicit IF-MIB aliases; exact placement pending verification',
+                'slots'=>$slots
+            ];
+        }
+        return $profiles;
     }
 }
