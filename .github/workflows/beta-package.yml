@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   package:
-    name: Build isolated beta ZIP and SHA256
+    name: Build reproducible module and widget distribution
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for tool in rsync zip unzip sha256sum; do
+          for tool in rsync unzip sha256sum python3; do
             command -v "$tool" >/dev/null || { echo "$tool missing"; exit 1; }
           done
           git status --porcelain
@@ -58,7 +58,7 @@ jobs:
           npm run ci:templates
           npm run ci:frontend
           npm run ci:bundle-drift
-      - name: Package main frontend module only, excluding development source
+      - name: Package and compare two independent candidate distributions
         shell: bash
         run: |
           set -euo pipefail
@@ -70,5 +70,11 @@ jobs:
           path: |
             ${{ env.NT_PACKAGE_DIR }}/${{ env.NT_ARTIFACT }}.zip
             ${{ env.NT_PACKAGE_DIR }}/${{ env.NT_ARTIFACT }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NT_ARTIFACT }}-distribution
+          path: ${{ env.NT_PACKAGE_DIR }}/distribution/
           if-no-files-found: error
           retention-days: 14

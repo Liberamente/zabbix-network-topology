@@ -192,8 +192,11 @@ assign-guard:
 package:
   stage: test
   image: node:22-alpine
+  before_script:
+    - apk add --no-cache python3
   script:
     - node tools/check-package.mjs
+    - python3 tests/DistributionPackageTest.py
 
 # Prueft, was verschiedene Benutzer auf DERSELBEN Karte sehen: geteilte Ebene,
 # persoenliche Abweichung pro Knoten, und wer in welche Ebene schreibt. Der
