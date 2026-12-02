@@ -129,6 +129,8 @@ const layout={validated:true,identity:{vendor:'Synthetic',model:'Fixture',revisi
 ]};
 assert.equal(physicalSlots(layout,fixture.ports)[0].port,fixture.ports[0]);
 assert.equal(physicalSlots(layout,fixture.ports)[1].port,null);
+assert.equal(physicalSlots({...layout,slots:[{...layout.slots[0],nominal_mbps:1000}]},fixture.ports)[0].nominal_mbps,1000);
+assert.equal(physicalSlots({...layout,slots:[{...layout.slots[0],nominal_mbps:'1000'}]},fixture.ports),null);
 for(const patch of [{ifindex:'999'},{ifindex:'200'},{row:-1},{column:96},{connector:'unknown'},{id:'1'},{row:0,column:0},{ifindex:'17'}]) {
     assert.equal(physicalSlots({...layout,slots:[layout.slots[0],{...layout.slots[1],...patch}]},fixture.ports),null);
 }
