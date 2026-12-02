@@ -179,6 +179,7 @@ assert.equal(compactTile.style.gridColumn,'1');
 clickLabel('1 · RJ45');
 assert.ok(flatten(getDialog()).includes('Nominal capacity: 10 Gbit/s'));
 fixture.ports[0].membership_evidence={key:'nt.lag.attached'};
+await reopen();
 clickLabel('1 · RJ45');
 assert.ok(flatten(getDialog()).includes('LAG attachment evidence'));
 delete fixture.ports[0].membership_evidence;
