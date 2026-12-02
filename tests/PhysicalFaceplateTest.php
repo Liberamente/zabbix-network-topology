@@ -123,4 +123,135 @@ foreach (['wrong_descr','missing_descr','wrong_oid','missing_port','extra_ethern
 $bad = $cudy;
 $bad['device_identity_evidence']['sysdescr'] = 'Other switch';
 check(PhysicalFaceplate::project($bad,$catalog) === null,'tag does not override contradictory description');
+// CRS309 fixture: intentionally shuffled interfaces and non-sequential indices.
+$mikrotik = ['device_identity_evidence'=>[
+    'partial'=>['sysobjectid'=>'1.3.6.1.4.1.14988.1'],
+    'complete'=>null,'conflict'=>false,'sysdescr'=>'RouterOS CRS309-1G-8S+'],
+    'faceplate_tags'=>[], 'ports'=>[
+        ['ifindex'=>'110','kind'=>'ethernet_candidate','fields'=>['if_name'=>['value'=>'ether1']]]
+    ]];
+for ($n = 8; $n >= 1; $n--) {
+    $mikrotik['ports'][] = ['ifindex'=>(string)(200+$n),'kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>'sfp-sfpplus'.$n]]];
+}
+$mikrotik['ports'][] = ['ifindex'=>'310','kind'=>'aggregation',
+    'fields'=>['if_name'=>['value'=>'bond-fixture']]];
+$mikrotik['ports'][] = ['ifindex'=>'311','kind'=>'logical',
+    'fields'=>['if_name'=>['value'=>'bridge-fixture']]];
+$before = $mikrotik;
+$r = PhysicalFaceplate::project($mikrotik,$catalog);
+check($r !== null && $r['recognition'] === 'snmp_sysdescr','CRS309 automatic profile');
+check($r['validated'] === false && count($r['slots']) === 9,'CRS309 provisional nine ports');
+for ($n = 1; $n <= 8; $n++) {
+    $slot = $r['slots'][$n-1];
+    check($slot['connector'] === 'sfp+' && $slot['row'] === 0 && $slot['column'] === $n-1
+        && $slot['ifindex'] === (string)(200+$n),'CRS309 ordered SFP+ '.$n);
+}
+check($r['slots'][0]['nominal_mbps'] === 10000 && $r['slots'][8]['nominal_mbps'] === 1000,'CRS309 nominal capacities');
+check($r['slots'][8]['connector'] === 'rj45' && $r['slots'][8]['ifindex'] === '110','CRS309 RJ45');
+check($r['unmapped_ifindices'] === ['310','311'] && $mikrotik === $before,'CRS309 logical interfaces preserved');
+$tagged = $mikrotik;
+$tagged['faceplate_tags'] = [['tag'=>'nt:faceplate','value'=>'mikrotik-crs309']];
+check((PhysicalFaceplate::project($tagged,$catalog)['recognition'] ?? null) === 'host_tag','CRS309 tagged profile');
+foreach (['wrong_oid','wrong_descr','missing_port','extra_port','duplicate_name','conflict'] as $case) {
+    $bad = $tagged;
+    switch ($case) {
+        case 'wrong_oid': $bad['device_identity_evidence']['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1'; break;
+        case 'wrong_descr': $bad['device_identity_evidence']['sysdescr'] = 'RouterOS Other'; break;
+        case 'missing_port': array_shift($bad['ports']); break;
+        case 'extra_port': $bad['ports'][] = ['ifindex'=>'400','kind'=>'ethernet_candidate','fields'=>['if_name'=>['value'=>'other']]]; break;
+        case 'duplicate_name': $bad['ports'][1]['fields']['if_name']['value'] = 'ether1'; break;
+        case 'conflict': $bad['device_identity_evidence']['conflict'] = true; break;
+    }
+    check(PhysicalFaceplate::project($bad,$catalog) === null,'CRS309 rejects '.$case);
+}
+
+// Multivendor schematic profiles, synthetic data only.
+$cases = [
+    ['hp-j9729a','1.3.6.1.4.1.11.2.3.7.11.155','HP J9729A 2920-48G-POE+ Switch, revision synthetic',44,4,'combo','',true],
+    ['hp-j9775a','1.3.6.1.4.1.11.2.3.7.11.139','HP J9775A 2530-48G Switch, revision synthetic',48,4,'sfp','',false],
+    ['aruba-jl261a','1.3.6.1.4.1.11.2.3.7.11.181.24','Aruba JL261A 2930F-24G-PoE+-4SFP Switch, revision synthetic',24,4,'sfp','',false],
+    ['aruba-jl262a','1.3.6.1.4.1.11.2.3.7.11.181.25','Aruba JL262A 2930F-48G-PoE+-4SFP Switch, revision synthetic',48,4,'sfp','',false],
+    ['zyxel-gs1900-24','1.3.6.1.4.1.890.1.15','GS1900-24',24,2,'sfp','GigabitEthernet',false]
+];
+foreach ($cases as [$model,$oid,$descr,$copper,$uplinks,$connector,$prefix,$management]) {
+    $fixture = ['device_identity_evidence'=>['partial'=>['sysobjectid'=>$oid],
+        'complete'=>null,'conflict'=>false,'incomplete'=>true,'sysdescr'=>$descr],
+        'faceplate_tags'=>[['tag'=>'nt:faceplate','value'=>$model]],'ports'=>[]];
+    for ($n = $copper+$uplinks; $n >= 1; $n--) {
+        $fixture['ports'][] = ['ifindex'=>(string)(1000+$n),'kind'=>'ethernet_candidate',
+            'fields'=>['if_name'=>['value'=>$prefix.$n]]];
+    }
+    if ($management) $fixture['ports'][] = ['ifindex'=>'9000','kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>'oobm0']]];
+    $fixture['ports'][] = ['ifindex'=>'9001','kind'=>'aggregation',
+        'fields'=>['if_name'=>['value'=>'lag-fixture']]];
+    $before = $fixture;
+    $result = PhysicalFaceplate::project($fixture,$catalog);
+    check($result !== null && $result['recognition'] === 'host_tag' && !$result['validated'],'tagged '.$model);
+    check(count($result['slots']) === $copper+$uplinks+(int)$management,'slot count '.$model);
+    for ($n=1; $n<=$copper+$uplinks; $n++) {
+        $slot = $result['slots'][$n-1];
+        check($slot['ifindex'] === (string)(1000+$n) && $slot['connector'] === ($n<=$copper?'rj45':$connector),'mapping '.$model.' '.$n);
+    }
+    if ($management) {
+        $slot = $result['slots'][$copper+$uplinks];
+        check($slot['id']==='OOBM' && $slot['ifindex']==='9000','management separate');
+    }
+    check($result['unmapped_ifindices']===['9001'] && $fixture===$before,'aggregation retained '.$model);
+    $bad=$fixture; $bad['faceplate_tags']=[];
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'incomplete automatic blocked '.$model);
+    $bad['device_identity_evidence']['incomplete']=false;
+    check((PhysicalFaceplate::project($bad,$catalog)['recognition']??null)==='snmp_sysdescr','automatic '.$model);
+    $bad=$fixture; array_shift($bad['ports']);
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'missing port '.$model);
+    $bad=$fixture; $bad['device_identity_evidence']['conflict']=true;
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'conflict '.$model);
+    $bad=$fixture; $bad['device_identity_evidence']['sysdescr']='Other model';
+    check(PhysicalFaceplate::project($bad,$catalog)===null,'wrong description '.$model);
+}
+
+// HPE mixed connector profile: exact aliases, no inference from ifIndex.
+$hpe = ['device_identity_evidence'=>['partial'=>['sysobjectid'=>'1.3.6.1.4.1.25506.11.1.180'],
+    'complete'=>null,'conflict'=>false,'incomplete'=>true,
+    'sysdescr'=>"Synthetic software\r\nHPE OfficeConnect 1950-24G-2SFP+-2XGT\r\nSynthetic copyright"],
+    'faceplate_tags'=>[['tag'=>'nt:faceplate','value'=>'hpe-jg960a']],'ports'=>[]];
+for ($n=28;$n>=1;$n--) {
+    $hpe['ports'][]=['ifindex'=>(string)(2000+$n),'kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>($n<=24?'GigabitEthernet1/0/':'Ten-GigabitEthernet1/0/').$n]]];
+}
+$hpe['ports'][]=['ifindex'=>'9001','kind'=>'aggregation','fields'=>['if_name'=>['value'=>'Bridge-Aggregation1']]];
+$before=$hpe;
+$r=PhysicalFaceplate::project($hpe,$catalog);
+check($r!==null && $r['recognition']==='host_tag' && !$r['validated'],'HPE tagged provisional profile');
+check(count($r['slots'])===28,'HPE 28 slots');
+check($r['slots'][23]['nominal_mbps']===1000 && $r['slots'][24]['nominal_mbps']===10000 && $r['slots'][27]['nominal_mbps']===10000,'HPE nominal capacities include copper 10G');
+for ($n=1;$n<=28;$n++) {
+    $slot=$r['slots'][$n-1];
+    check($slot['ifindex']===(string)(2000+$n) && $slot['connector']===($n===25||$n===26?'sfp+':'rj45'),'HPE mixed mapping '.$n);
+}
+check($r['unmapped_ifindices']===['9001'] && $hpe===$before,'HPE aggregation retained');
+$bad=$hpe; $bad['faceplate_tags']=[];
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE incomplete automatic rejected');
+$bad['device_identity_evidence']['incomplete']=false;
+check((PhysicalFaceplate::project($bad,$catalog)['recognition']??null)==='snmp_sysdescr','HPE automatic profile');
+$bad=$hpe; array_shift($bad['ports']);
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE missing uplink');
+$bad=$hpe; $bad['ports'][0]['fields']['if_name']['value']='Ten-GigabitEthernet2/0/28';
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE stack member mismatch');
+$bad=$hpe; $bad['device_identity_evidence']['sysdescr']='Other model';
+check(PhysicalFaceplate::project($bad,$catalog)===null,'HPE contradictory description');
+
+// Nominal metadata is optional and cannot change telemetry or slot mapping.
+$capacityFixture = $mikrotik;
+$capacityBefore = $capacityFixture;
+$capacityResult = PhysicalFaceplate::project($capacityFixture,$catalog);
+check($capacityResult !== null && $capacityResult['slots'][0]['nominal_mbps'] === 10000,'nominal capacity carried to API output');
+check($capacityFixture === $capacityBefore,'nominal capacity leaves inventory unchanged');
+$invalidCatalog = $catalog;
+foreach ($invalidCatalog as &$entry) {
+    if ($entry['id'] === 'mikrotik-crs309') $entry['slots'][0]['nominal_mbps'] = '10000';
+}
+unset($entry);
+check(PhysicalFaceplate::project($capacityFixture,$invalidCatalog) === null,'invalid nominal metadata rejected');
 echo "PhysicalFaceplateTest PASS\n";

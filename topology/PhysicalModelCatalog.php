@@ -31,13 +31,96 @@ final class PhysicalModelCatalog {
                 'row'=>($n - 1) % 2, 'column'=>intdiv($n - 1, 2),
                 'if_names'=>['GigabitEthernet' . $n]];
         }
-        return [[
+        $cudy = [
             'id'=>'cudy-gs2028ps4','tag_only'=>true,'validated'=>false,
             'automatic_sysdescr_pattern'=>'~^GS2028PS4-400W$~iD',
             'identity'=>['vendor'=>'Cudy','model'=>'GS2028PS4',
                 'sysobjectid'=>'1.3.6.1.4.1.27282.1.1'],
             'source'=>'Provisional schematic (not exact physical placement); https://www.cudy.com/products/gs2028ps4-2-0',
             'slots'=>$slots
+        ];
+        $mikrotik = [];
+        for ($n = 1; $n <= 8; $n++) {
+            $mikrotik[] = ['id'=>(string) $n, 'connector'=>'sfp+',
+                'row'=>0, 'column'=>$n - 1, 'if_names'=>['sfp-sfpplus' . $n]];
+        }
+        $mikrotik[] = ['id'=>'ether1', 'connector'=>'rj45',
+            'row'=>0, 'column'=>8, 'if_names'=>['ether1']];
+        $profiles = [$cudy, [
+            'id'=>'mikrotik-crs309','tag_only'=>true,'validated'=>false,
+            'automatic_sysdescr_pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD',
+            'identity'=>['vendor'=>'MikroTik','model'=>'CRS309-1G-8S+',
+                'sysobjectid'=>'1.3.6.1.4.1.14988.1'],
+            'source'=>'Provisional data connector layout; https://mikrotik.com/product/crs309_1g_8s_in',
+            'slots'=>$mikrotik
         ]];
+        // Connector counts and exact interface aliases; row/column coordinates
+        // are schematic until each hardware revision is field-validated.
+        $definitions = [
+            'hp-j9729a'=>[44, 4, 'combo', '', true],
+            'hp-j9775a'=>[48, 4, 'sfp', '', false],
+            'aruba-jl261a'=>[24, 4, 'sfp', '', false],
+            'aruba-jl262a'=>[48, 4, 'sfp', '', false],
+            'zyxel-gs1900-24'=>[24, 2, 'sfp', 'GigabitEthernet', false]
+        ];
+        foreach (self::identityRules() as $rule) {
+            if (!isset($definitions[$rule['id']])) continue;
+            [$copper, $uplinks, $uplinkKind, $prefix, $management] = $definitions[$rule['id']];
+            $slots = [];
+            for ($n = 1; $n <= $copper + $uplinks; $n++) {
+                $slots[] = ['id'=>(string) $n,
+                    'connector'=>$n <= $copper ? 'rj45' : $uplinkKind,
+                    'row'=>($n - 1) % 2, 'column'=>intdiv($n - 1, 2),
+                    'if_names'=>[$prefix . $n]];
+            }
+            if ($management) {
+                $slots[] = ['id'=>'OOBM','connector'=>'rj45','row'=>0,
+                    'column'=>intdiv($copper + $uplinks, 2) + 1,
+                    'if_names'=>['oobm0']];
+            }
+            $profiles[] = [
+                'id'=>$rule['id'],'tag_only'=>true,'validated'=>false,
+                'automatic_sysdescr_pattern'=>$rule['pattern'],
+                'identity'=>['vendor'=>$rule['vendor'],'model'=>$rule['model'],
+                    'sysobjectid'=>$rule['oid']],
+                'source'=>'Provisional schematic; manufacturer model specifications and explicit IF-MIB aliases; exact placement pending verification',
+                'slots'=>$slots
+            ];
+        }
+        // HPE 1950 JG960A: 25-26 SFP+, 27-28 1/10GBASE-T.
+        // HPE Getting Started Guide 5998-8110, figure 33; HPE community
+        // JG960A trunk configuration confirms SFP+ interface names 25/26.
+        $slots = [];
+        for ($n = 1; $n <= 24; $n++) {
+            $slots[] = ['id'=>(string)$n,'connector'=>'rj45',
+                'row'=>($n-1)%2,'column'=>intdiv($n-1,2),
+                'if_names'=>['GigabitEthernet1/0/'.$n]];
+        }
+        for ($n = 25; $n <= 28; $n++) {
+            $slots[] = ['id'=>(string)$n,'connector'=>$n<=26?'sfp+':'rj45',
+                'row'=>1,'column'=>$n-13,
+                'if_names'=>['Ten-GigabitEthernet1/0/'.$n]];
+        }
+        foreach (self::identityRules() as $rule) {
+            if ($rule['id'] !== 'hpe-jg960a') continue;
+            $profiles[] = ['id'=>$rule['id'],'tag_only'=>true,'validated'=>false,
+                'automatic_sysdescr_pattern'=>$rule['pattern'],
+                'identity'=>['vendor'=>$rule['vendor'],'model'=>$rule['model'],
+                    'sysobjectid'=>$rule['oid']],
+                'source'=>'Provisional schematic; HPE Getting Started Guide 5998-8110 figure 33; https://community.networking.hpe.com/discussion/hp-1950-24g-jg960a-switch-setting-trunks',
+                'slots'=>$slots];
+        }
+        // Nominal maximum per connector, independent of IF-MIB link speed.
+        foreach ($profiles as &$profile) {
+            foreach ($profile['slots'] as &$slot) {
+                // OOBM capacity is intentionally unspecified pending verification.
+                if ($slot['id'] === 'OOBM') continue;
+                $slot['nominal_mbps'] = ($slot['connector'] === 'sfp+'
+                    || ($profile['id'] === 'hpe-jg960a' && in_array($slot['id'], ['27','28'], true))) ? 10000 : 1000;
+            }
+            unset($slot);
+        }
+        unset($profile);
+        return $profiles;
     }
 }

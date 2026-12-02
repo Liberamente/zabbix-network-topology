@@ -53,6 +53,7 @@ export default {
     'faceplate.oper': "Operational state",
     'faceplate.alias': "Alias",
     'faceplate.speed': "Speed",
+    'faceplate.nominal_capacity': "Nominal capacity",
     'faceplate.in': "Traffic IN",
     'faceplate.out': "Traffic OUT",
     'faceplate.in_errors': "Errors IN",

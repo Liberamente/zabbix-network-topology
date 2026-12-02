@@ -15,6 +15,7 @@ final class PhysicalModelRegistry {
      */
     public static function recognize(array $evidence, array $rules): ?array {
         if (($evidence['conflict'] ?? true) !== false || !is_array($evidence['partial'] ?? null)) return null;
+        if (!empty($evidence['incomplete'])) return null;
         $partial = $evidence['partial'];
         $oid = $partial['sysobjectid'] ?? null;
         $descr = $evidence['sysdescr'] ?? null;
@@ -88,6 +89,7 @@ final class PhysicalModelRegistry {
             $ids[$value] = true;
         }
         if (!$ids) {
+            if (!empty($evidence['incomplete'])) return null;
             $profile = self::select($evidence['complete'] ?? [], $profiles);
             if ($profile !== null) return ['profile'=>$profile,'recognition'=>'snmp'];
             $matches = array_values(array_filter($profiles, static fn($p) =>
