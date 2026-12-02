@@ -10,8 +10,8 @@ zabbix_export:
       description: |
         Optional IF-MIB inventory supplement for Network Topology.
         Link only after checking existing native walks and retention.
-        Reuse existing ifName and ifOperStatus sources; this supplement
-        adds administrative status, descriptions, aliases and unfiltered types.
+        Reuse existing ifName sources; this supplement adds administrative
+        and operational status, descriptions, aliases and unfiltered types.
         Disable redundant items per host after verifying native coverage.
         No triggers or topology edge evidence are supplied.
       groups:
@@ -61,3 +61,13 @@ zabbix_export:
           trends: '0'
           value_type: TEXT
           description: 'Raw standard IF-MIB column indexed by ifIndex.'
+        - uuid: 45db63f852aa48ffae98f9ce0d1924d7
+          name: 'NT IF-MIB Operational status'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.8]'
+          key: nt.if.operstatus
+          delay: '{$NT.IF.INVENTORY.INTERVAL}'
+          history: 1d
+          trends: '0'
+          value_type: TEXT
+          description: 'Unfiltered standard IF-MIB operational status indexed by ifIndex.'

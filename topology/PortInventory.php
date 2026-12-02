@@ -45,6 +45,36 @@ final class PortInventory {
         return true;
     }
 
+    /** Accept only an explicit per-second conversion, optionally followed by
+     * heartbeat. For dependent items, prove the exact IF-MIB extraction
+     * and its visible SNMP master. Do not extend the normal freshness limit.
+     */
+    private static function isCounterRate(array $item, string $kind, string $suffix, string $idx): bool {
+        $steps = $item['preprocessing'] ?? [];
+        if (!is_array($steps)) return false;
+        $column = ['in_errors'=>14,'out_errors'=>20,'in_discards'=>13,'out_discards'=>19][$kind.'_'.$suffix] ?? null;
+        if ($column === null) return false;
+        $base = '1.3.6.1.2.1.2.2.1.'.$column;
+        $oid = $base.'.'.$idx;
+        $type = (string) ($item['type'] ?? '');
+        if ($type === '18') {
+            if (($item['snmp_master_verified'] ?? false) !== true
+                    || (string) ($steps[0]['type'] ?? '') !== '28'
+                    || !in_array($steps[0]['params'] ?? '', [$oid."\n0",'.'.$oid."\n0"], true)) return false;
+            $master = $item['snmp_master_oid'] ?? '';
+            if (!is_string($master) || !preg_match('/^walk\[([0-9.,]+)\]$/D', $master, $walk)
+                    || !in_array($base, array_map(static fn($v)=>ltrim($v,'.'), explode(',',$walk[1])), true)) return false;
+            array_shift($steps);
+        } elseif ($type !== '20') return false;
+        if (count($steps) === 2) {
+            if ((string) ($steps[1]['type'] ?? '') !== '20'
+                    || !preg_match('/^[1-9][0-9]{0,5}[smhdw]?$/D', (string) ($steps[1]['params'] ?? ''))) return false;
+            if ($type === '20' && !in_array($item['snmp_oid'] ?? '', [$oid,'.'.$oid,'get['.$oid.']','get[.'.$oid.']'],true)) return false;
+            array_pop($steps);
+        }
+        return count($steps) === 1 && (string) ($steps[0]['type'] ?? '') === '10';
+    }
+
     public static function build(array $items, string $hostid, int $now, int $maxAge = 900): array {
         $ports = [];
         $walkNames = [];
@@ -113,7 +143,7 @@ final class PortInventory {
                 // Zabbix preprocessing 10 = change per second. A raw
                 // cumulative counter must never be labelled as a rate.
                 $steps = $item['preprocessing'] ?? [];
-                if (count($steps) !== 1 || (string) ($steps[0]['type'] ?? '') !== '10') continue;
+                if (!self::isCounterRate($item, $kind, $suffix, $idx)) continue;
             }
             if (!in_array($field, ['if_name','if_descr','if_alias'], true)) {
                 if (!is_numeric($value) || !is_finite((float) $value) || (float) $value < 0) continue;
