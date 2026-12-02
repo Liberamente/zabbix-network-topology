@@ -199,6 +199,7 @@ package:
     - python3 tests/DistributionPackageTest.py
     - python3 tests/DistributionValidationTest.py
     - python3 tests/FrontendTransactionTest.py
+    - python3 tests/FrontendPreflightTest.py
 
 # Prueft, was verschiedene Benutzer auf DERSELBEN Karte sehen: geteilte Ebene,
 # persoenliche Abweichung pro Knoten, und wer in welche Ebene schreibt. Der

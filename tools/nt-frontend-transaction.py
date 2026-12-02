@@ -11,7 +11,7 @@ import os
 import shutil
 import stat
 import sys
-import tempfile
+import re
 import uuid
 import zipfile
 from pathlib import Path
@@ -67,14 +67,18 @@ def write_json(path, data):
 
 
 class Engine:
-    def __init__(self, modules, state):
+    def __init__(self, modules, state, webroot):
         require(not modules.is_symlink() and modules.is_dir(), "Invalid modules directory")
         self.modules = modules.resolve()
         self.state = state.resolve()
+        require(webroot.is_dir() and not webroot.is_symlink(), "Invalid explicit webroot")
+        self.webroot = webroot.resolve()
+        require(self.webroot in self.modules.parents, "Modules must be inside the declared webroot")
+        require(self.state != self.webroot and self.webroot not in self.state.parents
+                and self.state not in self.webroot.parents, "State must be outside the entire webroot")
         require(self.modules != self.state and self.modules not in self.state.parents
                 and self.state not in self.modules.parents, "State and modules must be separate")
         require(not state.is_symlink(), "State must not be a symlink")
-        # Caller must supply a private state directory outside the entire webroot.
         require(self.state.is_dir(), "Create private state directory outside webroot first")
         require(self.state.stat().st_uid == os.geteuid()
                 and self.state.stat().st_mode & 0o077 == 0, "State must be private and owned by operator")
@@ -94,7 +98,16 @@ class Engine:
     def status(self):
         if not self.journal.exists():
             return {"phase": "unmanaged"}
-        return json.loads(self.journal.read_text())
+        require(not self.journal.is_symlink(), "Journal must not be a symlink")
+        data = json.loads(self.journal.read_text())
+        require(data.get("phase") in ("applying", "committed", "rolling_back", "rolled_back"), "Invalid journal phase")
+        require(isinstance(data.get("transaction"), str) and
+                re.fullmatch(r"tx-[a-f0-9]{32}", data["transaction"]), "Invalid transaction ID")
+        require(isinstance(data.get("ids"), list) and v.MAIN in data["ids"] and
+                len(data["ids"]) == len(set(data["ids"])) and set(data["ids"]) <= set(v.IDS), "Invalid journal components")
+        require(data.get("modules") == str(self.modules) and data.get("webroot") == str(self.webroot),
+                "Journal belongs to a different frontend")
+        return data
 
     def current(self, module_id):
         p = self.modules / module_id
@@ -124,11 +137,19 @@ class Engine:
         with self.lock():
             prior = self.status()
             require(prior["phase"] in ("unmanaged", "committed", "rolled_back"), "Recover interrupted transaction first")
-            # Private snapshot prevents changes to inputs between validation and extraction.
+            # Validate before making any private snapshot, then revalidate the exact copied bytes.
+            v.validate(distribution, commit, pin)
+            # Reject special input entries without traversing arbitrary directory contents.
             tx = self.state / ("tx-" + uuid.uuid4().hex)
             tx.mkdir(mode=0o700)
             snapshot = tx / "distribution"
-            shutil.copytree(distribution, snapshot, symlinks=True)
+            snapshot.mkdir(mode=0o700)
+            names = [v.MANIFEST, v.SUMS] + [i + ".zip" for i in v.IDS]
+            for name in names:
+                limit = v.MAX_METADATA if name in (v.MANIFEST, v.SUMS) else v.MAX_ARCHIVE
+                with (snapshot / name).open("xb") as stream:
+                    stream.write(v.read_regular(distribution / name, limit))
+            sync_tree(snapshot)
             plan = self.plan(snapshot, commit, selection, update, pin)
             stage = tx / "stage"
             backup = tx / "backup"
@@ -157,7 +178,10 @@ class Engine:
                 expected[i] = inventory(stage / i)
             sync_tree(stage)
             journal = {**plan, "phase": "applying", "transaction": tx.name, "expected": expected,
-                       "prior": prior}
+                       "modules": str(self.modules), "webroot": str(self.webroot),
+                       "prior_transaction": prior.get("transaction")}
+            sync_dir(tx)
+            sync_dir(self.state)
             write_json(self.journal, journal)
             try:
                 for i in plan["ids"]:
@@ -179,9 +203,13 @@ class Engine:
 
     def _restore(self, journal):
         tx = self.state / journal["transaction"]
+        require(tx.is_dir() and not tx.is_symlink(), "Missing or unsafe transaction directory")
         backup = tx / "backup"
+        require(backup.is_dir() and not backup.is_symlink(), "Missing or unsafe backup directory")
         displaced = tx / "displaced"
         displaced.mkdir(exist_ok=True)
+        require(displaced.is_dir() and not displaced.is_symlink(), "Unsafe displaced directory")
+        sync_dir(tx)
         journal["phase"] = "rolling_back"
         write_json(self.journal, journal)
         for i in reversed(journal["ids"]):
@@ -228,6 +256,7 @@ def main():
     parser.add_argument("command", choices=["plan", "install", "update", "verify", "rollback", "status"])
     parser.add_argument("--modules", type=Path, required=True)
     parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--webroot", type=Path, required=True)
     parser.add_argument("--distribution", type=Path)
     parser.add_argument("--expected-commit")
     parser.add_argument("--expected-manifest-sha256")
@@ -236,7 +265,7 @@ def main():
     parser.add_argument("--offline-confirmed", action="store_true")
     args = parser.parse_args()
     try:
-        engine = Engine(args.modules, args.state)
+        engine = Engine(args.modules, args.state, args.webroot)
         selection = v.IDS if args.widgets == "all" else (v.MAIN,)
         if args.command in ("plan", "install", "update"):
             require(args.distribution is not None and args.expected_commit, "Distribution and expected commit required")
