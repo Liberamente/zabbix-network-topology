@@ -123,4 +123,46 @@ foreach (['wrong_descr','missing_descr','wrong_oid','missing_port','extra_ethern
 $bad = $cudy;
 $bad['device_identity_evidence']['sysdescr'] = 'Other switch';
 check(PhysicalFaceplate::project($bad,$catalog) === null,'tag does not override contradictory description');
+// CRS309 fixture: intentionally shuffled interfaces and non-sequential indices.
+$mikrotik = ['device_identity_evidence'=>[
+    'partial'=>['sysobjectid'=>'1.3.6.1.4.1.14988.1'],
+    'complete'=>null,'conflict'=>false,'sysdescr'=>'RouterOS CRS309-1G-8S+'],
+    'faceplate_tags'=>[], 'ports'=>[
+        ['ifindex'=>'110','kind'=>'ethernet_candidate','fields'=>['if_name'=>['value'=>'ether1']]]
+    ]];
+for ($n = 8; $n >= 1; $n--) {
+    $mikrotik['ports'][] = ['ifindex'=>(string)(200+$n),'kind'=>'ethernet_candidate',
+        'fields'=>['if_name'=>['value'=>'sfp-sfpplus'.$n]]];
+}
+$mikrotik['ports'][] = ['ifindex'=>'310','kind'=>'aggregation',
+    'fields'=>['if_name'=>['value'=>'bond-fixture']]];
+$mikrotik['ports'][] = ['ifindex'=>'311','kind'=>'logical',
+    'fields'=>['if_name'=>['value'=>'bridge-fixture']]];
+$before = $mikrotik;
+$r = PhysicalFaceplate::project($mikrotik,$catalog);
+check($r !== null && $r['recognition'] === 'snmp_sysdescr','CRS309 automatic profile');
+check($r['validated'] === false && count($r['slots']) === 9,'CRS309 provisional nine ports');
+for ($n = 1; $n <= 8; $n++) {
+    $slot = $r['slots'][$n-1];
+    check($slot['connector'] === 'sfp+' && $slot['row'] === 0 && $slot['column'] === $n-1
+        && $slot['ifindex'] === (string)(200+$n),'CRS309 ordered SFP+ '.$n);
+}
+check($r['slots'][8]['connector'] === 'rj45' && $r['slots'][8]['ifindex'] === '110','CRS309 RJ45');
+check($r['unmapped_ifindices'] === ['310','311'] && $mikrotik === $before,'CRS309 logical interfaces preserved');
+$tagged = $mikrotik;
+$tagged['faceplate_tags'] = [['tag'=>'nt:faceplate','value'=>'mikrotik-crs309']];
+check((PhysicalFaceplate::project($tagged,$catalog)['recognition'] ?? null) === 'host_tag','CRS309 tagged profile');
+foreach (['wrong_oid','wrong_descr','missing_port','extra_port','duplicate_name','conflict'] as $case) {
+    $bad = $tagged;
+    switch ($case) {
+        case 'wrong_oid': $bad['device_identity_evidence']['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1'; break;
+        case 'wrong_descr': $bad['device_identity_evidence']['sysdescr'] = 'RouterOS Other'; break;
+        case 'missing_port': array_shift($bad['ports']); break;
+        case 'extra_port': $bad['ports'][] = ['ifindex'=>'400','kind'=>'ethernet_candidate','fields'=>['if_name'=>['value'=>'other']]]; break;
+        case 'duplicate_name': $bad['ports'][1]['fields']['if_name']['value'] = 'ether1'; break;
+        case 'conflict': $bad['device_identity_evidence']['conflict'] = true; break;
+    }
+    check(PhysicalFaceplate::project($bad,$catalog) === null,'CRS309 rejects '.$case);
+}
+
 echo "PhysicalFaceplateTest PASS\n";
