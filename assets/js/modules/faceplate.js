@@ -117,7 +117,7 @@ export function physicalSlots(layout, ports) {
             if (port.kind !== 'ethernet_candidate') return null;
             used.add(s.ifindex);
         }
-        const nominal = s.nominal_mbps ?? null;
+        const nominal = s.nominal_mbps == null ? null : s.nominal_mbps;
         if (nominal !== null && ![10,100,1000,2500,5000,10000,25000,40000,50000,100000,200000,400000,800000].includes(nominal)) return null;
         slots.push({id:s.id,connector:s.connector,row:s.row,column:s.column,port,nominal_mbps:nominal});
     }
