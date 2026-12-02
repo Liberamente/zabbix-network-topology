@@ -1,4 +1,10 @@
-# Network Topology portable beta 1 — candidate checklist
+# Network Topology — candidate checklist
+
+## Current CI packaging policy
+
+CI builds are named `network-topology-liberamente-v<manifest-version>-ci-<full-source-commit>`. They are not release tags or proof of deployment. The main-module ZIP and SHA256 are generated from committed source after build and template checks, using installer exclusions and additional candidate exclusions. Optional widgets and templates remain separate from the webroot ZIP. Official release candidate naming and publication require separate acceptance. The historical beta-1 record below is retained for audit, not as the current baseline.
+
+## Historical beta 1 record
 
 Status: **RELEASE CANDIDATE ONLY — NOT APPROVED / NOT DEPLOYED**.
 Candidate code baseline: `9cf2c815448595a0c0633d140c7832a9f049e45b` (integrated multi-source topology and conservative cascade pilot).
