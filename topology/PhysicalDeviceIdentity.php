@@ -53,14 +53,15 @@ final class PhysicalDeviceIdentity {
         $conflict = count($objects) > 1 || count($descriptions) > 1;
         if (count($objects) === 1) $partial['sysobjectid'] = (string) array_key_first($objects);
         $chassis = [];
+        $incomplete = false;
         foreach ($entities as $fields) {
             if (isset($fields['class'][3])) {
                 if (count($fields['class']) !== 1) $conflict = true;
                 $chassis[] = $fields;
             } elseif (!isset($fields['class'])) {
                 // Unclassified entity evidence cannot establish chassis identity.
-                // Reject tag fallback if a relevant identity field is unresolved.
-                if (isset($fields['vendor']) || isset($fields['model']) || isset($fields['revision'])) $conflict = true;
+                // Unknown entity class is not a contradictory chassis identity.
+                if (isset($fields['vendor']) || isset($fields['model']) || isset($fields['revision'])) $incomplete = true;
             }
         }
         if (count($chassis) > 1) $conflict = true;
@@ -71,8 +72,8 @@ final class PhysicalDeviceIdentity {
                 if (count($values) === 1) $partial[$field] = (string) array_key_first($values);
             }
         }
-        return ['partial'=>$partial, 'conflict'=>$conflict,
+        return ['partial'=>$partial, 'conflict'=>$conflict, 'incomplete'=>$incomplete,
             'sysdescr'=>count($descriptions) === 1 ? (string) array_key_first($descriptions) : null,
-            'complete'=>!$conflict && count($partial) === 4 ? $partial : null];
+            'complete'=>!$conflict && !$incomplete && count($partial) === 4 ? $partial : null];
     }
 }
