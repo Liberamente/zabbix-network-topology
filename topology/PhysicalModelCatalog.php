@@ -31,13 +31,28 @@ final class PhysicalModelCatalog {
                 'row'=>($n - 1) % 2, 'column'=>intdiv($n - 1, 2),
                 'if_names'=>['GigabitEthernet' . $n]];
         }
-        return [[
+        $cudy = [
             'id'=>'cudy-gs2028ps4','tag_only'=>true,'validated'=>false,
             'automatic_sysdescr_pattern'=>'~^GS2028PS4-400W$~iD',
             'identity'=>['vendor'=>'Cudy','model'=>'GS2028PS4',
                 'sysobjectid'=>'1.3.6.1.4.1.27282.1.1'],
             'source'=>'Provisional schematic (not exact physical placement); https://www.cudy.com/products/gs2028ps4-2-0',
             'slots'=>$slots
+        ];
+        $mikrotik = [];
+        for ($n = 1; $n <= 8; $n++) {
+            $mikrotik[] = ['id'=>(string) $n, 'connector'=>'sfp+',
+                'row'=>0, 'column'=>$n - 1, 'if_names'=>['sfp-sfpplus' . $n]];
+        }
+        $mikrotik[] = ['id'=>'ether1', 'connector'=>'rj45',
+            'row'=>0, 'column'=>8, 'if_names'=>['ether1']];
+        return [$cudy, [
+            'id'=>'mikrotik-crs309','tag_only'=>true,'validated'=>false,
+            'automatic_sysdescr_pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD',
+            'identity'=>['vendor'=>'MikroTik','model'=>'CRS309-1G-8S+',
+                'sysobjectid'=>'1.3.6.1.4.1.14988.1'],
+            'source'=>'Provisional data connector layout; https://mikrotik.com/product/crs309_1g_8s_in',
+            'slots'=>$mikrotik
         ]];
     }
 }
