@@ -41,6 +41,8 @@ namespace {
     require __DIR__ . '/../topology/FdbParser.php';
     require __DIR__ . '/../topology/PortInventory.php';
     require __DIR__ . '/../topology/PhysicalDeviceIdentity.php';
+    require __DIR__ . '/../topology/PhysicalModelRegistry.php';
+    require __DIR__ . '/../topology/PhysicalModelCatalog.php';
     require __DIR__ . '/../topology/LldpPortIdIdentity.php';
     require __DIR__ . '/../actions/NetworkTopologyPortInventory.php';
 
@@ -97,6 +99,14 @@ namespace {
     API::$rows['item'] = array_merge([$sample],$identityItems);
     $probe->run();
     check($probe->response['device_identity'],null,'foreign identity excluded');
+    $oid = array_replace($sample,['key_'=>'system.objectid','snmp_oid'=>'get[1.3.6.1.2.1.1.2.0]','lastvalue'=>'1.3.6.1.4.1.890.1.15']);
+    $descr = array_replace($sample,['key_'=>'system.descr','snmp_oid'=>'get[1.3.6.1.2.1.1.1.0]','lastvalue'=>'GS1900-24']);
+    API::$rows['item'] = [$sample,$oid,$descr];
+    $probe->run();
+    check($probe->response['recognized_model']['id'] ?? null,'zyxel-gs1900-24','authorized model recognition');
+    API::$rows['item'] = [$sample,$oid,array_replace($descr,['hostid'=>'999'])];
+    $probe->run();
+    check($probe->response['recognized_model'],null,'foreign description excluded');
     API::$rows['item'] = [$sample];
 
     API::$calls = [];

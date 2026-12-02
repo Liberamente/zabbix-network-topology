@@ -66,4 +66,11 @@ check(PhysicalDeviceIdentity::collect($static,'100',$now) === $expected,'heartbe
 $static[0]['lastclock'] = $now-45001;
 check(PhysicalDeviceIdentity::collect($static,'100',$now) === null,'expired heartbeat identity');
 
+$descr = sample('get[1.3.6.1.2.1.1.1.0]','Synthetic switch');
+$e = PhysicalDeviceIdentity::evidence([$items[0],$descr],'100',$now);
+check($e['sysdescr'] === 'Synthetic switch' && !$e['conflict'] && $e['complete'] === null,'description separate from chassis');
+$stale = array_replace($descr,['lastclock'=>$now-901]);
+check(PhysicalDeviceIdentity::evidence([$items[0],$stale],'100',$now)['sysdescr'] === null,'stale description rejected');
+$other = array_replace($descr,['lastvalue'=>'Other switch']);
+check(PhysicalDeviceIdentity::evidence([$items[0],$descr,$other],'100',$now)['conflict'],'conflicting descriptions rejected');
 echo "PhysicalDeviceIdentityTest PASS\n";

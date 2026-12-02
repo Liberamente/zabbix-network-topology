@@ -25,4 +25,31 @@ check(PhysicalModelRegistry::select($id,[$invalid]) === null,'not validated');
 $invalid = $p; $invalid['source'] = '';
 check(PhysicalModelRegistry::select($id,[$invalid]) === null,'no source');
 check(PhysicalModelRegistry::select($id,[]) === null,'empty catalog');
+require_once __DIR__ . '/../topology/PhysicalModelCatalog.php';
+$rules = \Modules\NetworkTopology\Topology\PhysicalModelCatalog::identityRules();
+$cases = [
+    ['cudy-gs2028ps4','1.3.6.1.4.1.27282.1.1','GS2028PS4-400W'],
+    ['hp-j9729a','1.3.6.1.4.1.11.2.3.7.11.155','HP J9729A 2920-48G-POE+ Switch, revision synthetic'],
+    ['hp-j9775a','1.3.6.1.4.1.11.2.3.7.11.139','HP J9775A 2530-48G Switch, revision synthetic'],
+    ['mikrotik-crs309','1.3.6.1.4.1.14988.1','RouterOS CRS309-1G-8S+'],
+    ['hpe-jg960a','1.3.6.1.4.1.25506.11.1.180',"Synthetic software\r\nHPE OfficeConnect 1950-24G-2SFP+-2XGT\r\nSynthetic copyright"],
+    ['zyxel-gs1900-24','1.3.6.1.4.1.890.1.15','GS1900-24'],
+    ['zyxel-gs1920-48','1.3.6.1.4.1.890.1.15','GS1920-48'],
+    ['aruba-jl261a','1.3.6.1.4.1.11.2.3.7.11.181.24','Aruba JL261A 2930F-24G-PoE+-4SFP Switch, revision synthetic'],
+    ['aruba-jl262a','1.3.6.1.4.1.11.2.3.7.11.181.25','Aruba JL262A 2930F-48G-PoE+-4SFP Switch, revision synthetic']
+];
+foreach ($cases as [$expected,$oid,$descr]) {
+    $e = ['conflict'=>false,'partial'=>['sysobjectid'=>$oid],'sysdescr'=>$descr];
+    $r = PhysicalModelRegistry::recognize($e,$rules);
+    check(($r['id'] ?? null) === $expected,'recognize '.$expected);
+    check($r['geometry_verified'] === false && $r['port_mapping_verified'] === false,'no geometry assertion');
+    foreach (['conflict','wrong_oid','wrong_descr','wrong_model'] as $case) {
+        $bad = $e;
+        if ($case === 'conflict') $bad['conflict'] = true;
+        if ($case === 'wrong_oid') $bad['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1';
+        if ($case === 'wrong_descr') $bad['sysdescr'] = 'Unknown switch';
+        if ($case === 'wrong_model') $bad['partial']['model'] = 'Different';
+        check(PhysicalModelRegistry::recognize($bad,$rules) === null,'reject '.$case);
+    }
+}
 echo "PhysicalModelRegistryTest PASS\n";

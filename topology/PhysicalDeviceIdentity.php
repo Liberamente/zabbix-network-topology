@@ -9,7 +9,8 @@ require_once __DIR__ . '/ItemFreshness.php';
 /**
  * Read identity only from fresh, direct SNMP items with explicit numeric OIDs.
  * ENTITY-MIB values must belong to one unambiguous chassis (class 3).
- * No host-name, sysDescr, inventory text or ifIndex heuristics.
+ * No host-name, inventory text or ifIndex heuristics. sysDescr is kept
+ * separately from complete chassis identity.
  */
 final class PhysicalDeviceIdentity {
     public static function collect(array $items, string $hostid, int $now, int $maxAge = 900): ?array {
@@ -20,6 +21,7 @@ final class PhysicalDeviceIdentity {
     /** Keep partial and conflicting evidence distinct from absence. */
     public static function evidence(array $items, string $hostid, int $now, int $maxAge = 900): array {
         $objects = [];
+        $descriptions = [];
         $entities = [];
         $columns = [5=>'class', 8=>'revision', 12=>'vendor', 13=>'model'];
         foreach ($items as $item) {
@@ -38,7 +40,9 @@ final class PhysicalDeviceIdentity {
             if (!is_string($value) && !is_int($value)) continue;
             $value = trim((string) $value);
             if ($value === '' || strlen($value) > 256) continue;
-            if ($oid === '1.3.6.1.2.1.1.2.0') {
+            if ($oid === '1.3.6.1.2.1.1.1.0') {
+                $descriptions[$value] = true;
+            } elseif ($oid === '1.3.6.1.2.1.1.2.0') {
                 $value = ltrim($value, '.');
                 if (preg_match('/^[0-9]+(?:\.[0-9]+)+$/D', $value)) $objects[$value] = true;
             } elseif (preg_match('/^1\.3\.6\.1\.2\.1\.47\.1\.1\.1\.1\.(5|8|12|13)\.([1-9][0-9]*)$/D', $oid, $m)) {
@@ -46,7 +50,7 @@ final class PhysicalDeviceIdentity {
             }
         }
         $partial = [];
-        $conflict = count($objects) > 1;
+        $conflict = count($objects) > 1 || count($descriptions) > 1;
         if (count($objects) === 1) $partial['sysobjectid'] = (string) array_key_first($objects);
         $chassis = [];
         foreach ($entities as $fields) {
@@ -68,6 +72,7 @@ final class PhysicalDeviceIdentity {
             }
         }
         return ['partial'=>$partial, 'conflict'=>$conflict,
+            'sysdescr'=>count($descriptions) === 1 ? (string) array_key_first($descriptions) : null,
             'complete'=>!$conflict && count($partial) === 4 ? $partial : null];
     }
 }
