@@ -110,6 +110,17 @@ final class PhysicalModelCatalog {
                 'source'=>'Provisional schematic; HPE Getting Started Guide 5998-8110 figure 33; https://community.networking.hpe.com/discussion/hp-1950-24g-jg960a-switch-setting-trunks',
                 'slots'=>$slots];
         }
+        // Nominal maximum per connector, independent of IF-MIB link speed.
+        foreach ($profiles as &$profile) {
+            foreach ($profile['slots'] as &$slot) {
+                // OOBM capacity is intentionally unspecified pending verification.
+                if ($slot['id'] === 'OOBM') continue;
+                $slot['nominal_mbps'] = ($slot['connector'] === 'sfp+'
+                    || ($profile['id'] === 'hpe-jg960a' && in_array($slot['id'], ['27','28'], true))) ? 10000 : 1000;
+            }
+            unset($slot);
+        }
+        unset($profile);
         return $profiles;
     }
 }
