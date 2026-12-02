@@ -43,6 +43,7 @@ export default {
     'faceplate.incomplete': "Graph oder Inventar unvollständig; Nachbarn können fehlen.",
     'faceplate.empty': "Keine aktuellen Schnittstellendaten",
     'faceplate.ethernet': "Ethernet-Kandidaten",
+    'faceplate.wireless': "WLAN-Schnittstellen",
     'faceplate.lag': "Link-Aggregation (LAG)",
     'faceplate.vlan': "VLAN-Schnittstellen",
     'faceplate.logical': "Logische Schnittstellen",

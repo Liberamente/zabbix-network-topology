@@ -18,8 +18,8 @@ export function portValue(port, key) {
     return value == null || value === '' ? null : value;
 }
 
-const kinds = ['ethernet_candidate', 'aggregation', 'vlan', 'logical', 'unknown'];
-const kindKeys = ['faceplate.ethernet', 'faceplate.lag', 'faceplate.vlan',
+const kinds = ['ethernet_candidate', 'wireless', 'aggregation', 'vlan', 'logical', 'unknown'];
+const kindKeys = ['faceplate.ethernet', 'faceplate.wireless', 'faceplate.lag', 'faceplate.vlan',
     'faceplate.logical', 'faceplate.unknown'];
 const stateKeys = ['faceplate.missing', 'faceplate.up', 'faceplate.down',
     'faceplate.testing', 'faceplate.unknown', 'faceplate.dormant',
@@ -236,12 +236,13 @@ export function genericPorts(ports) {
 export function renderGeneric(ports, labels) {
     const candidates = genericPorts(ports);
     const aggregations = ports.filter(p => p && p.kind === 'aggregation');
-    if (!candidates.length && !aggregations.length) return null;
+    const wireless = ports.filter(p => p && p.kind === 'wireless');
+    if (!candidates.length && !wireless.length && !aggregations.length) return null;
     const root = el('div','margin:8px 0;border:1px solid var(--nt-line);border-radius:5px;padding:8px');
     root.appendChild(el('div','font-weight:600;margin-bottom:5px',t('faceplate.generic_title')));
     root.appendChild(el('div','font-size:11px;color:var(--nt-muted);margin-bottom:8px',t('faceplate.generic_hint')));
     const counts = {up:0,down:0,disabled:0,unknown:0};
-    candidates.forEach(p => counts[portState(portValue(p,'admin_status'),portValue(p,'oper_status'))]++);
+    [...candidates, ...wireless].forEach(p => counts[portState(portValue(p,'admin_status'),portValue(p,'oper_status'))]++);
     const legend = el('div','display:flex;flex-wrap:wrap;gap:14px;padding:8px 0');
     [[1,1,'faceplate.up','up'],[1,2,'faceplate.down','down'],[2,null,'faceplate.admin_disabled','disabled'],[null,null,'faceplate.unknown','unknown']].forEach(([a,o,k,state]) =>
         legend.appendChild(stateMarker(a,o,t(k)+' ('+counts[state]+')')));
@@ -263,7 +264,11 @@ export function renderGeneric(ports, labels) {
             buttons.push(b);
             b.appendChild(el('span','display:block;flex:none;width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;font-weight:600',String(name)));
             b.appendChild(el('span','display:block;flex:none;font-size:10px;color:var(--nt-muted)','#'+String(p.ifindex)));
-            if (neutral) {
+            if (p.kind === 'wireless') {
+                const symbol = el('span','font-size:18px;line-height:20px;opacity:.65','⌁');
+                symbol.setAttribute('aria-hidden','true');
+                b.appendChild(symbol);
+            } else if (neutral) {
                 const symbol = el('span','display:block;flex:none;box-sizing:border-box;width:28px;height:20px;min-height:20px;border:2px solid currentColor;border-radius:4px;opacity:.65');
                 symbol.setAttribute('aria-hidden','true');
                 b.appendChild(symbol);
@@ -282,6 +287,7 @@ export function renderGeneric(ports, labels) {
         root.appendChild(grid);
     }
     renderGroup(candidates,'faceplate.ethernet',true);
+    renderGroup(wireless,'faceplate.wireless',true);
     renderGroup(aggregations,'faceplate.lag',false);
     root.appendChild(detail);
     return root;

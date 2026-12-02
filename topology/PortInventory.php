@@ -182,7 +182,8 @@ final class PortInventory {
                 6, 62, 69, 117 => 'ethernet_candidate',
                 161 => 'aggregation',
                 135, 136 => 'vlan',
-                24, 53, 131, 209 => 'logical',
+                71 => 'wireless', // IEEE 802.11 interface, not a physical radio.
+                23, 24, 53, 131, 209 => 'logical',
                 default => 'unknown'
             };
             $out[] = $row;

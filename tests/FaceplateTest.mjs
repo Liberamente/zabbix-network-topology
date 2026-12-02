@@ -209,3 +209,21 @@ assert.ok(flatten(getDialog()).includes('Port inventory unavailable'));
 assert.ok(!flatten(getDialog()).includes('Synthetic peer'));
 getDialog().close();
 console.log('FaceplateTest PASS');
+
+// Wireless-only inventories must render without implying physical connectors.
+const wirelessFixture = [
+    {ifindex:'801',kind:'wireless',fields:{if_descr:{value:'fixture-wlan-a'},admin_status:{value:1},oper_status:{value:1}}},
+    {ifindex:'802',kind:'wireless',fields:{if_descr:{value:'fixture-wlan-b'},admin_status:{value:2},oper_status:{value:2}}}
+];
+assert.deepEqual(genericPorts(wirelessFixture),[]);
+assert.deepEqual(filterInventory(wirelessFixture,'','wireless').map(p=>p.ifindex),['801','802']);
+const wirelessView=renderGeneric(wirelessFixture,new Map());
+assert.ok(flatten(wirelessView).includes('Wireless interfaces (2)'));
+assert.ok(flatten(wirelessView).includes('Administratively disabled (1)'));
+assert.ok(flatten(wirelessView).includes('Up (1)'));
+assert.ok(!flatten(wirelessView).includes('Membership not determined'));
+assert.equal(find(wirelessView,n=>n.tag==='svg'),undefined);
+const wirelessTile=find(wirelessView,n=>n.tag==='button'&&n.children.some(c=>c.textContent==='fixture-wlan-a'));
+assert.ok(wirelessTile);
+wirelessTile.events.click();
+assert.ok(find(wirelessView,n=>n.tag==='details'&&n.open===true));
