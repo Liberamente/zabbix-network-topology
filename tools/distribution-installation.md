@@ -40,8 +40,8 @@ must be quiesced before any write command; --offline-confirmed is an operator
 assertion, not a service health check. Do not use in production before native
 and Docker adapters, permissions/SELinux and runtime smoke tests are validated.
 
-Commands: plan, install, update, verify, status, rollback. Supply --modules
-and --state for every command, and --distribution plus --expected-commit
+Commands: plan, install, update, verify, status, rollback. Supply --modules,
+--webroot and --state for every command, and --distribution plus --expected-commit
 for plan/install/update. --widgets all (default) or none; existing widgets
 cannot be silently left behind. --update-plan selects update semantics for plan.
 Write commands require --offline-confirmed. Backups and journal stay in the
@@ -50,3 +50,22 @@ an interrupted apply, but refuses unexpected external modifications. Do not
 remove state directories manually. The engine does not reload services,
 register modules, alter DB/configuration, or remove legacy directories.
 Multi-directory swaps are not globally atomic; maintenance isolation is required.
+
+## P7.2-A3 — Preflight and recovery hardening
+
+The transaction engine requires an explicit webroot and rejects state inside
+that tree. This is a path containment check, not a proof of web server alias
+configuration: the operator must independently verify all served roots and
+bind mounts. Journal identity is bound to the explicit modules and webroot.
+Older experimental journals without these fields are not supported.
+Input files are validated before bounded private copying and revalidated
+before extraction. Interruption tests simulate process interruption with
+KeyboardInterrupt, not loss of power or filesystem failure.
+
+The read-only preflight tool checks explicit native layout or Docker inspect
+metadata, Zabbix version, state placement, same filesystem, available space,
+and permissions. Docker inspection data must be collected independently from
+the intended local daemon. Only a writable bind mount directly covering the
+container modules directory is accepted; named volumes, remote daemons and
+nested mounts require separate validation. Service stop/start, SELinux
+relabeling, ownership policy and authenticated runtime checks remain pending.

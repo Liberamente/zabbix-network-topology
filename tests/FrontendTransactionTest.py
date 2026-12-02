@@ -21,11 +21,13 @@ class TransactionTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        self.modules = root / "modules"
+        self.webroot = root / "webroot"
+        self.webroot.mkdir()
+        self.modules = self.webroot / "modules"
         self.modules.mkdir()
         self.state = root / "state"
         self.state.mkdir(mode=0o700)
-        self.e = engine.Engine(self.modules, self.state)
+        self.e = engine.Engine(self.modules, self.state, self.webroot)
 
     def install(self):
         return self.e.apply(self.dist, COMMIT, engine.v.IDS)
@@ -76,6 +78,49 @@ class TransactionTest(unittest.TestCase):
         self.install()
         with self.assertRaisesRegex(ValueError, "must be included"):
             self.e.plan(self.dist, COMMIT, (engine.v.MAIN,), True)
+
+    def test_state_inside_webroot_rejected(self):
+        inside = self.webroot / "backup"
+        inside.mkdir(mode=0o700)
+        with self.assertRaisesRegex(ValueError, "outside the entire webroot"):
+            engine.Engine(self.modules, inside, self.webroot)
+
+    def test_invalid_input_no_snapshot(self):
+        (self.dist / "extra").write_text("unexpected")
+        with self.assertRaises(ValueError):
+            self.install()
+        self.assertEqual(list(self.state.glob("tx-*")), [])
+
+    def test_interrupted_apply_recovery(self):
+        self.install()
+        before = {i: self.e.current(i) for i in engine.v.IDS}
+        rename = engine.os.rename
+        def interrupt(src, dst):
+            if src.parent.name == "stage" and src.name == engine.v.IDS[1]:
+                raise KeyboardInterrupt("synthetic process interruption")
+            return rename(src, dst)
+        with patch.object(engine.os, "rename", side_effect=interrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.e.apply(self.dist, COMMIT, engine.v.IDS, True)
+        self.assertEqual(self.e.status()["phase"], "applying")
+        self.e.rollback()
+        self.assertEqual({i: self.e.current(i) for i in engine.v.IDS}, before)
+        self.assertEqual(self.e.verify(), "rolled_back")
+
+    def test_interrupted_rollback_recovery(self):
+        self.install()
+        rename = engine.os.rename
+        def interrupt(src, dst):
+            if dst.parent.name == "displaced" and src.name == engine.v.IDS[-2]:
+                raise KeyboardInterrupt("synthetic rollback interruption")
+            return rename(src, dst)
+        with patch.object(engine.os, "rename", side_effect=interrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                self.e.rollback()
+        self.assertEqual(self.e.status()["phase"], "rolling_back")
+        self.e.rollback()
+        self.assertEqual(list(self.modules.iterdir()), [])
+        self.assertEqual(self.e.verify(), "rolled_back")
 
     def test_lock(self):
         with self.e.lock():
