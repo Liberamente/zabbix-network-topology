@@ -54,7 +54,30 @@ final class PhysicalModelRegistry {
         return count($matches) === 1 ? $matches[0] : null;
     }
 
-    /** Select only a catalog-owned profile using direct, authorized host tags. */
+    /** Provisional layouts may opt into exact sysDescr recognition.
+     * The same strict partial-identity and port checks still apply.
+     */
+    private static function provisionalCompatible(array $evidence, array $profile, bool $automatic): bool {
+        $identity = $profile['identity'] ?? [];
+        if (($profile['tag_only'] ?? false) !== true || ($profile['validated'] ?? false) !== false
+                || !is_string($profile['source'] ?? null) || trim($profile['source']) === ''
+                || !is_string($identity['sysobjectid'] ?? null)
+                || !isset($evidence['partial']['sysobjectid'])) return false;
+        $pattern = $profile['automatic_sysdescr_pattern'] ?? null;
+        $descr = $evidence['sysdescr'] ?? null;
+        if ($automatic || ($descr !== null && $pattern !== null)) {
+            if (!is_string($pattern) || !is_string($descr) || preg_match($pattern,$descr) !== 1) return false;
+        }
+        foreach ($evidence['partial'] as $field=>$value) {
+            if (!isset($identity[$field]) || !is_string($value)) return false;
+            if ($field === 'sysobjectid') {
+                if (ltrim($identity[$field], '.') !== ltrim($value, '.')) return false;
+            } elseif ($identity[$field] !== $value) return false;
+        }
+        return true;
+    }
+
+    /** Select only a catalog-owned profile using direct authorized evidence. */
     public static function resolve(array $evidence, array $tags, array $profiles): ?array {
         if (($evidence['conflict'] ?? true) !== false || !is_array($evidence['partial'] ?? null)) return null;
         $ids = [];
@@ -66,7 +89,10 @@ final class PhysicalModelRegistry {
         }
         if (!$ids) {
             $profile = self::select($evidence['complete'] ?? [], $profiles);
-            return $profile === null ? null : ['profile'=>$profile,'recognition'=>'snmp'];
+            if ($profile !== null) return ['profile'=>$profile,'recognition'=>'snmp'];
+            $matches = array_values(array_filter($profiles, static fn($p) =>
+                is_array($p) && self::provisionalCompatible($evidence,$p,true)));
+            return count($matches) === 1 ? ['profile'=>$matches[0],'recognition'=>'snmp_sysdescr'] : null;
         }
         if (count($ids) !== 1) return null;
         $id = (string) array_key_first($ids);
@@ -76,7 +102,8 @@ final class PhysicalModelRegistry {
         $profile = $matches[0];
         $identity = $profile['identity'] ?? [];
         if (($profile['tag_only'] ?? false) === true) {
-            // Provisional catalog profiles require an explicit tag and positive
+            if (!self::provisionalCompatible($evidence,$profile,false)) return null;
+            // Legacy tagged provisional profiles require positive
             // fresh OID evidence. Never pretend that the revision is known.
             if (($profile['validated'] ?? false) !== false
                     || !is_string($profile['source'] ?? null) || trim($profile['source']) === ''

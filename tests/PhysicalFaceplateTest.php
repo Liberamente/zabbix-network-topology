@@ -100,4 +100,27 @@ foreach (['missing_tag','missing_oid','wrong_oid','wrong_model','unknown_revisio
     check(PhysicalFaceplate::project($bad,$catalog) === null,'provisional rejects '.$case);
 }
 
+$automatic = $cudy;
+$automatic['faceplate_tags'] = [];
+$automatic['device_identity_evidence']['sysdescr'] = 'GS2028PS4-400W';
+$r = PhysicalFaceplate::project($automatic,$catalog);
+check($r !== null && $r['recognition'] === 'snmp_sysdescr' && $r['validated'] === false,'automatic provisional Cudy');
+check(count($r['slots']) === 28 && count($r['unmapped_ifindices']) === 8,'automatic mapping and LAG preservation');
+foreach (['wrong_descr','missing_descr','wrong_oid','missing_port','extra_ethernet','duplicate_name','conflict','unknown_revision'] as $case) {
+    $bad = $automatic;
+    switch ($case) {
+        case 'wrong_descr': $bad['device_identity_evidence']['sysdescr'] = 'Other switch'; break;
+        case 'missing_descr': unset($bad['device_identity_evidence']['sysdescr']); break;
+        case 'wrong_oid': $bad['device_identity_evidence']['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1'; break;
+        case 'missing_port': array_shift($bad['ports']); break;
+        case 'extra_ethernet': $bad['ports'][28]['kind'] = 'ethernet_candidate'; break;
+        case 'duplicate_name': $bad['ports'][1]['fields']['if_name']['value'] = 'GigabitEthernet1'; break;
+        case 'conflict': $bad['device_identity_evidence']['conflict'] = true; break;
+        case 'unknown_revision': $bad['device_identity_evidence']['partial']['revision'] = 'A'; break;
+    }
+    check(PhysicalFaceplate::project($bad,$catalog) === null,'automatic rejects '.$case);
+}
+$bad = $cudy;
+$bad['device_identity_evidence']['sysdescr'] = 'Other switch';
+check(PhysicalFaceplate::project($bad,$catalog) === null,'tag does not override contradictory description');
 echo "PhysicalFaceplateTest PASS\n";
