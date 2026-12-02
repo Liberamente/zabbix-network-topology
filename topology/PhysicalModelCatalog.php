@@ -13,6 +13,10 @@ final class PhysicalModelCatalog {
             ['id'=>'hp-j9729a','vendor'=>'HP','model'=>'J9729A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.155','pattern'=>'~^HP J9729A 2920-48G-POE[+] Switch(?:,|$)~i'],
             ['id'=>'hp-j9775a','vendor'=>'HP','model'=>'J9775A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.139','pattern'=>'~^HP J9775A 2530-48G Switch(?:,|$)~i'],
             ['id'=>'mikrotik-crs309','vendor'=>'MikroTik','model'=>'CRS309-1G-8S+','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD'],
+            // Descriptive identity only; renamed interfaces and hardware variants
+            // must not be used to infer connector positions.
+            ['id'=>'mikrotik-ccr1009-7g-1c','vendor'=>'MikroTik','model'=>'CCR1009-7G-1C','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CCR1009-7G-1C(?: [0-9]+(?:\\.[0-9]+){1,2}(?:(?:beta|rc)[0-9]+)?(?: \\((?:stable|long-term|testing|development)\\))?)?$~iD'],
+            ['id'=>'mikrotik-rbwapg-5hact2hnd','vendor'=>'MikroTik','model'=>'RBwAPG-5HacT2HnD','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS RBwAPG-5HacT2HnD(?: [0-9]+(?:\\.[0-9]+){1,2}(?:(?:beta|rc)[0-9]+)?(?: \\((?:stable|long-term|testing|development)\\))?)?$~iD'],
             ['id'=>'hpe-jg960a','vendor'=>'HPE','model'=>'OfficeConnect 1950-24G-2SFP+-2XGT','oid'=>'1.3.6.1.4.1.25506.11.1.180','pattern'=>'~^HPE OfficeConnect 1950-24G-2SFP[+]-2XGT\\r?$~im'],
             ['id'=>'zyxel-gs1900-24','vendor'=>'Zyxel','model'=>'GS1900-24','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1900-24$~iD'],
             ['id'=>'zyxel-gs1920-48','vendor'=>'Zyxel','model'=>'GS1920-48','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1920-48$~iD'],
