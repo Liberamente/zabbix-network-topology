@@ -90,6 +90,7 @@ jobs:
           node tools/check-package.mjs
           python3 tests/DistributionPackageTest.py
           python3 tests/DistributionValidationTest.py
+          python3 tests/FrontendTransactionTest.py
       - name: layers
         run: node tools/check-layers.mjs
       - name: i18n
