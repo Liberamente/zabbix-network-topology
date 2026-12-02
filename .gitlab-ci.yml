@@ -197,6 +197,7 @@ package:
   script:
     - node tools/check-package.mjs
     - python3 tests/DistributionPackageTest.py
+    - python3 tests/DistributionValidationTest.py
 
 # Prueft, was verschiedene Benutzer auf DERSELBEN Karte sehen: geteilte Ebene,
 # persoenliche Abweichung pro Knoten, und wer in welche Ebene schreibt. Der
