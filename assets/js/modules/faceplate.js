@@ -72,7 +72,7 @@ function portCard(port, labels) {
     if (Array.isArray(port.members) && port.members.length) line(card,t('faceplate.members'),port.members.map(String).join(', '));
     else if (port.kind === 'aggregation') line(card,t('faceplate.members'),t('faceplate.members_unknown'));
     if (port.aggregation_ifindex) line(card,t('faceplate.parent_lag'),'#' + String(port.aggregation_ifindex));
-    if (port.membership_evidence && port.membership_evidence.key) line(card,t('faceplate.evidence'),String(port.membership_evidence.key));
+    if (port.membership_evidence && port.membership_evidence.key) line(card,t('faceplate.evidence'),t(String(port.membership_evidence.key)));
     card.appendChild(el('div', 'font-weight:600;margin-top:5px', t('faceplate.neighbors')));
     const neighbors = Array.isArray(port.neighbors) ? port.neighbors : [];
     if (!neighbors.length) card.appendChild(el('div', 'color:var(--nt-muted)', t('faceplate.no_neighbors')));
@@ -166,7 +166,10 @@ function renderPhysical(layout, ports, labels) {
     root.appendChild(el('div','font-size:11px;overflow-wrap:anywhere', [identity.vendor,identity.model,identity.revision].filter(v => typeof v === 'string').join(' ')));
     if (typeof layout.source === 'string') root.appendChild(el('div','font-size:10px;color:var(--nt-muted);overflow-wrap:anywhere',layout.source));
     const scroll = el('div','overflow-x:auto;overflow-y:hidden;height:auto;max-height:none;padding:10px;background:#242a30;border-radius:5px');
-    const grid = el('div','display:grid;grid-auto-columns:minmax(56px,max-content);grid-auto-rows:max-content;gap:6px;width:max-content;align-items:stretch');
+    const columns = Math.max(...slots.map(s=>s.column)) + 1;
+    const minWidth = columns * 68 + (columns - 1) * 4;
+    const maxWidth = columns * 96 + (columns - 1) * 4;
+    const grid = el('div','display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:4px;width:min(100%,' + maxWidth + 'px);min-width:' + minWidth + 'px;align-items:stretch');
     const detail = el('div','margin-top:5px');
     detail.setAttribute('aria-live','polite');
     const buttons=[];
@@ -175,7 +178,7 @@ function renderPhysical(layout, ports, labels) {
         const admin = p ? portValue(p,'admin_status') : null;
         const oper = p ? portValue(p,'oper_status') : null;
         const state = !p ? t('faceplate.unmonitored') : admin === 2 ? t('faceplate.admin_disabled') : t(stateKeys[oper] || 'faceplate.missing');
-        const b = el('button','display:flex;flex-direction:column;align-items:center;justify-content:flex-start;box-sizing:border-box;min-width:56px;min-height:100px;height:auto;max-height:none;line-height:1.35;white-space:normal;overflow:visible;padding:6px;border:1px solid #718096;border-radius:4px;background:#303842;color:#f8fafc;font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + (s.connector === 'combo' ? 'RJ45 / SFP' : s.connector.toUpperCase()));
+        const b = el('button','display:flex;flex-direction:column;align-items:center;justify-content:flex-start;box-sizing:border-box;min-width:0;min-height:76px;height:auto;max-height:none;line-height:1.25;white-space:normal;overflow:visible;padding:4px 2px;border:1px solid #718096;border-radius:4px;background:#303842;color:#f8fafc;font-size:10px;overflow-wrap:anywhere',s.id + ' · ' + (s.connector === 'combo' ? 'RJ45 / SFP' : s.connector.toUpperCase()));
         b.type = 'button';
         b.style.gridRow = String(s.row+1);
         b.style.gridColumn = String(s.column+1);
@@ -183,12 +186,17 @@ function renderPhysical(layout, ports, labels) {
         const graphic = connectorGraphic(s.connector);
         if (graphic) {
             graphic.style.display = 'block';
-            graphic.style.margin = '3px auto';
+            graphic.style.margin = '2px auto';
+            graphic.style.maxWidth = '100%';
             b.appendChild(graphic);
         }
         if (s.nominal_mbps !== null) {
             const capacity = s.nominal_mbps >= 1000 ? (s.nominal_mbps / 1000) + ' Gbit/s' : s.nominal_mbps + ' Mbit/s';
-            b.appendChild(el('div','font-size:10px;color:#cbd5e1',t('faceplate.nominal_capacity') + ': ' + capacity));
+            const capacityLabel = t('faceplate.nominal_capacity') + ': ' + capacity;
+            const capacityNode = el('div','font-size:10px;color:#cbd5e1',capacity);
+            capacityNode.setAttribute('title',capacityLabel);
+            capacityNode.setAttribute('aria-label',capacityLabel);
+            b.appendChild(capacityNode);
         }
         const marker = stateMarker(admin,oper,state);
         b.appendChild(marker);
@@ -201,7 +209,10 @@ function renderPhysical(layout, ports, labels) {
             buttons.forEach(other=>{other.setAttribute('aria-pressed',String(other===b));other.style.outline=other===b?'2px solid #60a5fa':'none';});
             const card = portCard(p,labels);
             card.open = true;
-            detail.replaceChildren(card);
+            if (s.nominal_mbps !== null) {
+                const capacity = s.nominal_mbps >= 1000 ? (s.nominal_mbps / 1000) + ' Gbit/s' : s.nominal_mbps + ' Mbit/s';
+                detail.replaceChildren(el('div','font-size:11px;color:var(--nt-muted);margin-bottom:4px',t('faceplate.nominal_capacity') + ': ' + capacity),card);
+            } else detail.replaceChildren(card);
         });
         grid.appendChild(b);
     });
@@ -209,6 +220,7 @@ function renderPhysical(layout, ports, labels) {
     root.appendChild(scroll);
     const legend=el('div','display:flex;flex-wrap:wrap;gap:14px;padding:8px 0');
     [[1,1,'faceplate.up'],[1,2,'faceplate.down'],[null,null,'faceplate.missing'],[2,null,'faceplate.admin_disabled']].forEach(([a,o,k])=>legend.appendChild(stateMarker(a,o,t(k))));
+    legend.appendChild(el('span','font-size:11px;color:var(--nt-muted)',t('faceplate.nominal_capacity')));
     root.appendChild(legend);root.appendChild(detail);
     return root;
 }

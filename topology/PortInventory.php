@@ -57,7 +57,8 @@ final class PortInventory {
                             && ($item['snmp_master_verified'] ?? false) === true))) continue;
             $clock = (int) ($item['lastclock'] ?? 0);
             if (!ItemFreshness::accepts($item, $now, $maxAge,
-                    preg_match('/^net\\.if\\.type\\[(?:ifType\\.)?[1-9]\\d*\\]$/D', (string) ($item['key_'] ?? '')) === 1)) continue;
+                    preg_match('/^net\\.if\\.type\\[(?:ifType\\.)?[1-9]\\d*\\]$/D', (string) ($item['key_'] ?? '')) === 1)
+                    && !ItemFreshness::acceptsHighSpeed($item,$now,$maxAge)) continue;
             $key = (string) ($item['key_'] ?? '');
             $value = $item['lastvalue'] ?? null;
             if ($value === null || $value === '') continue;

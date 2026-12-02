@@ -94,7 +94,7 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
         $verified = [];
         if ($masterIds) {
             $masters = API::Item()->get([
-                'output'=>['itemid','hostid','type','status','state'],
+                'output'=>['itemid','hostid','type','status','state','delay','snmp_oid'],
                 'hostids'=>[$hostid], 'itemids'=>array_keys($masterIds),
                 'filter'=>['type'=>[20]], 'monitored'=>true
             ]);
@@ -105,12 +105,15 @@ class NetworkTopologyPortInventory extends NetworkTopologyController {
                             && (string) ($master['hostid'] ?? '') === $hostid
                             && (string) ($master['type'] ?? '') === '20'
                             && (string) ($master['status'] ?? '') === '0'
-                            && (string) ($master['state'] ?? '') === '0') $verified[$id] = true;
+                            && (string) ($master['state'] ?? '') === '0') $verified[$id] = $master;
                 }
             }
         }
         foreach ($items as &$item) {
-            $item['snmp_master_verified'] = isset($verified[(string) ($item['master_itemid'] ?? '')]);
+            $master = $verified[(string) ($item['master_itemid'] ?? '')] ?? null;
+            $item['snmp_master_verified'] = $master !== null;
+            $item['snmp_master_delay'] = $master['delay'] ?? null;
+            $item['snmp_master_oid'] = $master['snmp_oid'] ?? null;
         }
         unset($item);
         $now = time();

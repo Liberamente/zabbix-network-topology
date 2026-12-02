@@ -54,6 +54,7 @@ export default {
     'faceplate.alias': "Alias",
     'faceplate.speed': "Speed",
     'faceplate.nominal_capacity': "Nominal capacity",
+    'nt.lag.attached': "LAG attachment evidence",
     'faceplate.in': "Traffic IN",
     'faceplate.out': "Traffic OUT",
     'faceplate.in_errors': "Errors IN",

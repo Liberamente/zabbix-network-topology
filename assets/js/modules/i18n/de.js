@@ -59,6 +59,7 @@ export default {
     'faceplate.alias': "Alias",
     'faceplate.speed': "Geschwindigkeit",
     'faceplate.nominal_capacity': "Nennkapazität",
+    'nt.lag.attached': "Nachweis der LAG-Zuordnung",
     'faceplate.in': "Verkehr IN",
     'faceplate.out': "Verkehr OUT",
     'faceplate.in_errors': "Fehler IN",
