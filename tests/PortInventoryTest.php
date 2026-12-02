@@ -51,6 +51,36 @@ check(array_column($extra,'ifindex'),['1']);
 check(isset($extra[0]['fields']['in_bps']),false);
 check($extra[0]['fields']['in_errors_ps']['value'],4.0);
 check(isset($extra[0]['fields']['out_errors_ps']),false);
+// Counter rates: exact extraction, conversion, heartbeat; zero is a value.
+foreach (['in_errors'=>14,'out_errors'=>20,'in_discards'=>13,'out_discards'=>19] as $metric=>$column) {
+    [$direction,$suffix] = explode('_',$metric);
+    $key = 'net.if.'.$direction.'.'.$suffix.'[if'.ucfirst($direction).ucfirst($suffix).'.17]';
+    $oid = '1.3.6.1.2.1.2.2.1.'.$column.'.17';
+    $dependent = ['type'=>'18','snmp_master_verified'=>true,
+        'snmp_master_oid'=>'walk[1.3.6.1.2.1.2.2.1.'.$column.']',
+        'preprocessing'=>[['type'=>'28','params'=>$oid."\n0"],['type'=>'10'],['type'=>'20','params'=>'3m']]];
+    $read = static function(array $extra, $value = 0) use ($key,$metric,$now) {
+        $rows = PortInventory::build([sample('net.if.type[17]',6),sample($key,$value,$extra)],'1',$now);
+        return $rows[0]['fields'][$metric.'_ps']['value'] ?? null;
+    };
+    check($read($dependent),0.0);
+    check($read($dependent,4),4.0);
+    check($read(array_replace($dependent,['lastclock'=>$now-901])),null);
+    check($read(array_replace($dependent,['snmp_master_verified'=>false])),null);
+    check($read(array_replace($dependent,['snmp_master_oid'=>'walk[1.3.6.1.2.1.2.2.1.8]'])),null);
+    check($read(array_replace($dependent,['preprocessing'=>[['type'=>'28','params'=>$oid."\n0"],['type'=>'20','params'=>'3m']]])),null);
+    check($read(array_replace($dependent,['preprocessing'=>[['type'=>'28','params'=>'1.3.6.1.2.1.2.2.1.'.$column.".18\n0"],['type'=>'10']]])),null);
+    check($read($dependent,''),null);
+    check($read($dependent,-1),null);
+    check($read(['snmp_oid'=>'get['.$oid.']','preprocessing'=>[['type'=>'10'],['type'=>'20','params'=>'3m']]]),0.0);
+    check($read(['snmp_oid'=>'get[1.3.6.1.2.1.2.2.1.8.17]','preprocessing'=>[['type'=>'10'],['type'=>'20','params'=>'3m']]]),null);
+}
+$operWalk = sample('nt.if.operstatus', ".1.3.6.1.2.1.2.2.1.8.17 = INTEGER: 6\n.1.3.6.1.2.1.2.2.1.8.18 = INTEGER: 8");
+$rows = PortInventory::build([sample('net.if.type[17]',6),$operWalk],'1',$now);
+check($rows[0]['fields']['oper_status']['value'],6);
+check(array_column($rows,'ifindex'),['17']);
+$rows = PortInventory::build([sample('net.if.type[17]',6),array_replace($operWalk,['hostid'=>'2'])],'1',$now);
+check(isset($rows[0]['fields']['oper_status']),false);
 $walk = sample('nt.fdb.ifname', '.1.3.6.1.2.1.31.1.1.1.1.17 = STRING: "Gi1/0/5"' . "\n" .
     '.1.3.6.1.2.1.31.1.1.1.1.99 = STRING: "Other"');
 $named = PortInventory::build([sample('net.if.type[17]',6),$walk],'1',$now);

@@ -267,9 +267,10 @@ const inventorySpecs = [
     ['nt.if.adminstatus','1.3.6.1.2.1.2.2.1.7'],
     ['nt.if.descr','1.3.6.1.2.1.2.2.1.2'],
     ['nt.if.alias','1.3.6.1.2.1.31.1.1.1.18'],
-    ['nt.if.type','1.3.6.1.2.1.2.2.1.3']
+    ['nt.if.type','1.3.6.1.2.1.2.2.1.3'],
+    ['nt.if.operstatus','1.3.6.1.2.1.2.2.1.8']
 ];
-check('IF-MIB supplement has exactly four items', inventoryBlocks.length, inventorySpecs.length);
+check('IF-MIB supplement has exactly five items', inventoryBlocks.length, inventorySpecs.length);
 for (const [key,oid] of inventorySpecs) {
     const matches = inventoryBlocks.filter(b => b.split('\n').some(l => l.trim() === 'key: ' + key));
     check(key + ': unique item', matches.length, 1);
