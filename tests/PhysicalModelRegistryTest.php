@@ -52,4 +52,17 @@ foreach ($cases as [$expected,$oid,$descr]) {
         check(PhysicalModelRegistry::recognize($bad,$rules) === null,'reject '.$case);
     }
 }
+$catalog = \Modules\NetworkTopology\Topology\PhysicalModelCatalog::profiles();
+$e = ['conflict'=>false,'incomplete'=>true,'complete'=>null,
+    'partial'=>['sysobjectid'=>'1.3.6.1.4.1.14988.1'],'sysdescr'=>'RouterOS CRS309-1G-8S+'];
+$tags = [['tag'=>'nt:faceplate','value'=>'mikrotik-crs309']];
+check(PhysicalModelRegistry::recognize($e,$rules) === null,'incomplete automatic recognition unchanged');
+check(PhysicalModelRegistry::resolve($e,[],$catalog) === null,'incomplete automatic profile unchanged');
+check((PhysicalModelRegistry::resolve($e,$tags,$catalog)['recognition'] ?? null) === 'host_tag','administrative tag accepts incomplete class');
+$bad = $e; $bad['conflict'] = true;
+check(PhysicalModelRegistry::resolve($bad,$tags,$catalog) === null,'tag rejects true conflict');
+$bad = $e; $bad['sysdescr'] = 'RouterOS Other';
+check(PhysicalModelRegistry::resolve($bad,$tags,$catalog) === null,'tag rejects contradictory description');
+$bad = $e; $bad['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1';
+check(PhysicalModelRegistry::resolve($bad,$tags,$catalog) === null,'tag rejects incompatible OID');
 echo "PhysicalModelRegistryTest PASS\n";
