@@ -64,6 +64,12 @@ jobs:
           set -euo pipefail
           node tools/check-package.mjs
           bash tools/build-candidate-package.sh
+      - name: Validate actual coordinated distribution before upload
+        shell: bash
+        run: |
+          python3 tools/nt-distribution-validate.py \
+            --distribution "$NT_PACKAGE_DIR/distribution" \
+            --expected-commit "$(git rev-parse HEAD)"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NT_ARTIFACT }}
