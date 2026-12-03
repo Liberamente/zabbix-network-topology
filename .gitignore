@@ -24,3 +24,7 @@ tools/devnet/geraete-generiert/
 
 # Claude Code project instructions — local only, not published
 CLAUDE.md
+
+# Python test and installer bytecode
+__pycache__/
+*.pyc
