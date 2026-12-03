@@ -142,3 +142,9 @@ The lab marker is an operator assertion, not a security sandbox. Never point
 it at existing frontend files. This is not a real Zabbix runtime test.
 Actual authenticated health, service isolation, SELinux, ownership policy and
 native/Docker isolated integration remain release blockers.
+
+## P7.2-A8 — Operator-managed Docker pilot
+
+See [Docker frontend update runbook](docker-frontend-update.md) for the
+observed controlled update and its limitations. The synthetic CLI remains
+unchanged; the pilot does not remove its production restrictions.
