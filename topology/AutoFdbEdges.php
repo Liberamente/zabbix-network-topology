@@ -665,10 +665,19 @@ final class AutoFdbEdges {
                 $result[$hid][(string) array_key_first($macs)] = true;
             }
         }
+        // VRRP addresses identify a redundant virtual router, not one physical host.
+        // Keep them in ARP conflict sets and raw FDB port observations.
+        foreach ($result as $hid => $identities) {
+            foreach ($identities as $mac => $_) {
+                if (self::isVrrpMac($mac)) unset($result[$hid][$mac]);
+            }
+            if (!$result[$hid]) unset($result[$hid]);
+        }
         foreach ($localClaims as $proxy => $claims) {
             foreach ($claims as $ip => $claim) {
                 $hid = $claim['hostid'];
                 $mac = $claim['mac'];
+                if (self::isVrrpMac($mac)) continue;
                 if (count($macsByIp[$proxy][$ip] ?? []) !== 1) { $localDiag['arp_conflict']++; continue; }
                 if (!empty($result[$hid]) && (count($result[$hid]) !== 1 || !isset($result[$hid][$mac]))) { $localDiag['existing_mac_conflict']++; continue; }
                 foreach ($result as $other => $identities) {
@@ -718,6 +727,11 @@ final class AutoFdbEdges {
             }
         }
         return $out;
+    }
+
+    /** RFC 9568 virtual router MAC prefixes (IPv4 and IPv6). */
+    private static function isVrrpMac(string $mac): bool {
+        return preg_match('/^00:00:5e:00:0[12]:[0-9a-f]{2}$/D', $mac) === 1;
     }
 
     /** Parse MACs only from explicit MAC-shaped tokens, never ordinary LLDP names. */
