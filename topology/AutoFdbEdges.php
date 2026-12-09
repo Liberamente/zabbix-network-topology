@@ -600,6 +600,7 @@ final class AutoFdbEdges {
                 if ($first === 0 || $first === 127 || $first >= 224 || strpos($ip,'169.254.') === 0) continue;
                 $ipmib[$router][$index]['ip'] = $ip;
                 $ipmib[$router][$index][$column][$value] = true;
+                $ipmib[$router][$index]['clocks'][$column][(int) $row['lastclock']] = true;
             }
         }
         foreach ($ipmib as $router => $entries) {
@@ -607,6 +608,14 @@ final class AutoFdbEdges {
             foreach ($entries as $entry) {
                 if (count($entry[4] ?? []) !== 1 || count($entry[6] ?? []) !== 1
                         || count($entry[7] ?? []) !== 1) continue;
+                $clocks = [];
+                foreach ([4,6,7] as $column) {
+                    if (count($entry['clocks'][$column] ?? []) !== 1) continue 2;
+                    $clocks[] = (int) array_key_first($entry['clocks'][$column]);
+                }
+                // Three independent five-minute walks may straddle a poll.
+                // Reject samples spanning more than one poll plus jitter.
+                if (max($clocks) - min($clocks) > 360) continue;
                 // dynamic/static; reachable/stale/delay/probe.
                 if (!in_array((string) array_key_first($entry[6]), ['3','4'],true)
                         || !in_array((string) array_key_first($entry[7]), ['1','2','3','4'],true)) continue;
