@@ -110,5 +110,34 @@ $snapshot['generated_at']=$now-1800;
 expect('P8 stale embedded snapshot ignored',count(runWifi($hosts,$w,
     [item('22','nt.neighbors.snapshot',json_encode($snapshot))])),0);
 
+// IP-MIB-only endpoint identity, with no tag or legacy ARP.
+$ipmib=[];
+foreach (['physaddress'=>[4,'Hex-STRING: 02 AA BB CC DD 01'],'type'=>[6,'INTEGER: 3'],'state'=>[7,'INTEGER: 1']] as $name=>$col) {
+    $ipmib[]=item('22','nt.arp.ipmib.'.$name,
+        '.1.3.6.1.2.1.4.35.1.'.$col[0].'.9.1.4.192.0.2.147 = '.$col[1]) + ['type'=>'20'];
+}
+$wifiPilot=static fn($rows,$pilot='100',$h=null)=>AutoWifiEdges::append($h??$hosts,$w,$rows,$existing,[],$now,$pilot);
+$ipWifi=$wifiPilot($ipmib);
+expect('P8 IP-MIB Wi-Fi client added',count($ipWifi),2);
+expect('P8 IP-MIB Wi-Fi source',$ipWifi[1]['src']??null,['wifi']);
+expect('P8 IP-MIB Wi-Fi target',(string)($ipWifi[1]['to']??''),'21');
+expect('P8 IP-MIB Wi-Fi not confirmed cable',$ipWifi[1]['confirmed']??null,false);
+expect('P8 IP-MIB Wi-Fi pilot off',count($wifiPilot($ipmib,null)),1);
+expect('P8 IP-MIB Wi-Fi wrong proxy',count($wifiPilot($ipmib,'200')),1);
+expect('P8 IP-MIB Wi-Fi missing column',count($wifiPilot(array_slice($ipmib,0,2))),1);
+$skew=$ipmib;$skew[2]['lastclock']-=361;
+expect('P8 IP-MIB Wi-Fi incoherent clocks',count($wifiPilot($skew)),1);
+expect('P8 IP-MIB Wi-Fi conflicting legacy ARP',count($wifiPilot(array_merge($ipmib,[item('22','nt.arp',arp('192.0.2.147','02:aa:bb:cc:dd:02'))]))),1);
+$foreign=$hosts;$foreign['22']['proxyid']='200';
+expect('P8 IP-MIB Wi-Fi foreign reporter',count($wifiPilot($ipmib,'100',$foreign)),1);
+$wiredRows=$ipmib;
+$wiredRows[]=item('23','nt.fdb.dot1q','.1.3.6.1.2.1.17.7.1.2.2.1.2.1.2.170.187.204.221.1 = INTEGER: 3');
+$wiredRows[]=item('23','nt.fdb.baseport','.1.3.6.1.2.1.17.1.4.1.2.3 = INTEGER: 3');
+$wiredRows[]=item('23','nt.fdb.ifname','.1.3.6.1.2.1.31.1.1.1.1.3 = STRING: "GigabitEthernet3"');
+$caps=[item('23','lldpRemSysCapEnabled[0.3.1]','20 00')];
+$diag=null;
+$both=\Modules\NetworkTopology\Topology\AutoFdbEdges::append($hosts,$wiredRows,$caps,$ipWifi,[],[],$now,$diag,[],'100');
+expect('P8 IP-MIB Wi-Fi prevents duplicate wired FDB edge',count($both),2);
+
 if ($failed) exit(1);
 echo "All Auto Wi-Fi edge tests passed.\n";
