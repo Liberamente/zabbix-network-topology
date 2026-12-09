@@ -133,6 +133,12 @@ final class AutoFdbEdges {
                 $label = (string) ($edge['ports'][$hid] ?? '');
                 if ($label !== '') {
                     $ports[$hid][$label] = true;
+                    // A remote textual label can differ from IF-MIB spelling.
+                    // Never guess a numeric port or choose among duplicate names.
+                    $resolved = self::resolveTransitLabel($label, $ifNames[$hid] ?? []);
+                    if ($resolved !== null) {
+                        $ports[$hid][$resolved] = true;
+                    }
                 }
 
                 $idx = (string) ($edge['port_idx'][$hid] ?? '');
@@ -316,6 +322,26 @@ final class AutoFdbEdges {
      * Only scoped FDB-source hosts, fresh supported item keys and a matching
      * ifIndex-to-ifName observation can contribute to this filter.
      */
+    /** Resolve explicit GigabitEthernet aliases against the whole IF-MIB map. */
+    public static function resolveTransitLabel(string $label, array $names): ?string {
+        $normalize = static function (string $value): string {
+            $value = strtolower(trim($value));
+            if (preg_match('/^(?:g|gi|gigabitethernet)([0-9]+(?:\/[0-9]+)*)$/D', $value, $m)) {
+                return 'gigabitethernet' . $m[1];
+            }
+            return $value;
+        };
+        $wanted = $normalize($label);
+        if ($wanted === '' || ctype_digit($wanted)) return null;
+        $matches = [];
+        foreach ($names as $idx => $name) {
+            if ($normalize((string) $name) === $wanted) {
+                $matches[(string) $idx] = (string) $name;
+            }
+        }
+        return count($matches) === 1 ? reset($matches) : null;
+    }
+
     private static function logicalPortsByIfType(
             array $typeItems, array $ifNames, array $byHost, int $now): array {
         $excluded = [];
