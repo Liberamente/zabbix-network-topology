@@ -150,7 +150,20 @@ final class AutoFdbEdges {
                     $indexed = (string) $ifNames[$hid][$idx];
                     if ($resolved !== null && $resolved !== $indexed) continue;
                     if ($label !== '' && !ctype_digit($label) && $resolved === null) continue;
-                    $resolved = self::resolveTransitLabel($indexed, $ifNames[$hid]);
+                    // A numeric ifName is valid when explicitly indexed.
+                    // Never interpret a bare numeric remote label as an index.
+                    if (ctype_digit($indexed)) {
+                        if ($label !== '' && $label !== $indexed) continue;
+                        $matches = array_filter($ifNames[$hid],
+                            static fn($name): bool => (string) $name === $indexed);
+                        $resolved = count($matches) === 1 ? $indexed : null;
+                    } elseif (ctype_digit($label)) {
+                        // A numeric label conflicting with an indexed textual
+                        // name requires independent evidence, not a guess.
+                        $resolved = null;
+                    } else {
+                        $resolved = self::resolveTransitLabel($indexed, $ifNames[$hid]);
+                    }
                 }
                 if ($resolved !== null) $resolvedEnds[$hid] = $resolved;
             }
