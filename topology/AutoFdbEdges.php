@@ -241,7 +241,7 @@ final class AutoFdbEdges {
             $portKey = (string) $hit['hostid'] . '|' . (string) $hit['port'];
             $learnedOnPort[$portKey][(string) $hit['mac']] = true;
         }
-        $identity = self::macsByHost($hosts, $arpRows, $now, $ruckusApRows);
+        $identity = self::macsByHost($hosts, $arpRows, $now, $ruckusApRows, $neighborPilotProxy);
         $diagnostics['identified_hosts'] = count(array_filter($identity));
         foreach ($hosts as $hid => $_host) {
             if (empty($identity[$hid])) self::reject($diagnostics, 'no_mac_identity');
@@ -475,7 +475,7 @@ final class AutoFdbEdges {
 
     /** Shared MAC identity for FDB and Wi-Fi: tags, inventory, scoped router ARP. */
     public static function macsByHost(array $hosts, array $arpRows, int $now,
-            array $ruckusApRows = []): array {
+            array $ruckusApRows = [], ?string $localIdentityProxy = null): array {
         $result = [];
         $ips = [];
         foreach ($hosts as $id => $host) {
@@ -503,7 +503,58 @@ final class AutoFdbEdges {
                 }
             }
         }
+        // Local identity is opt-in and bound to a unique administratively
+        // designated collector in the selected proxy and visible host scope.
+        $localClaims = [];
+        if ($localIdentityProxy !== null && $localIdentityProxy !== '' && $localIdentityProxy !== '0') {
+            $reporters = [];
+            foreach ($hosts as $id => $host) {
+                if ((string) ($host['proxyid'] ?? '0') !== $localIdentityProxy) continue;
+                foreach ($host['tags'] ?? [] as $tag) {
+                    if (($tag['tag'] ?? '') === 'categoria'
+                            && ($tag['value'] ?? '') === 'proxy'
+                            && (string) ($tag['automatic'] ?? '') === '0') {
+                        $reporters[(string) $id] = $host;
+                    }
+                }
+            }
+            if (count($reporters) === 1) {
+                $owner = (string) array_key_first($reporters);
+                $reporter = $reporters[$owner];
+                $templates = array_column($reporter['parentTemplates'] ?? [], 'name');
+                $snapshots = array_values(array_filter($arpRows, static fn($r) =>
+                    (string) ($r['hostid'] ?? '') === $owner
+                    && ($r['key_'] ?? '') === 'nt.neighbors.snapshot'));
+                if (in_array('Network Topology - Proxy Neighbors by Zabbix agent active', $templates, true)
+                        && count($snapshots) === 1) {
+                    $row = $snapshots[0];
+                    if ((string) ($row['type'] ?? '') === '7'
+                            && preg_match('/^[1-9][0-9]*$/D', (string) ($row['templateid'] ?? ''))
+                            && (string) ($row['status'] ?? '') === '0'
+                            && (string) ($row['state'] ?? '') === '0'
+                            && self::fresh((int) ($row['lastclock'] ?? 0), $now)) {
+                        $snapshot = self::neighborSnapshot($row, $now);
+                        $entries = $snapshot['local_interfaces'] ?? [];
+                        // Multiple LAN identities are deferred until their
+                        // independent attachment semantics can be validated.
+                        if (count($entries) === 1) {
+                            $ip = $entries[0]['ip'];
+                            $mac = $entries[0]['mac'];
+                            $owners = $ips[$localIdentityProxy][$ip] ?? [];
+                            if ((!$owners || (count($owners) === 1 && isset($owners[$owner])))
+                                    && (empty($result[$owner]) || isset($result[$owner][$mac]) && count($result[$owner]) === 1)) {
+                                $localClaims[$localIdentityProxy][$ip] = ['hostid'=>$owner,'mac'=>$mac];
+                                $ips[$localIdentityProxy][$ip][$owner] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
         $macsByIp = [];
+        foreach ($localClaims as $proxy => $claims) {
+            foreach ($claims as $ip => $claim) $macsByIp[$proxy][$ip][$claim['mac']] = true;
+        }
         foreach ($arpRows as $row) {
             $router = (string) ($row['hostid'] ?? '');
             $proxy = (string) ($hosts[$router]['proxyid'] ?? '0');
@@ -521,8 +572,7 @@ final class AutoFdbEdges {
                         $macsByIp[$proxy][$ip][$entry['mac']] = true;
                     }
                 }
-                // Local interface identity is deliberately not consumed until
-                // the collector owner is explicitly bound to its proxy role.
+                // Local interface claims are handled separately from neighbor ARP.
                 continue;
             }
             foreach (FdbParser::lines((string) ($row['lastvalue'] ?? '')) as [$oid, $val]) {
@@ -594,8 +644,21 @@ final class AutoFdbEdges {
                 if (count($macs) !== 1) {
                     continue; // Conflicting ARP reporters: do not guess.
                 }
+                if (isset($localClaims[$proxy][$ip])) continue;
                 $hid = (string) array_key_first($ips[$proxy][$ip]);
                 $result[$hid][(string) array_key_first($macs)] = true;
+            }
+        }
+        foreach ($localClaims as $proxy => $claims) {
+            foreach ($claims as $ip => $claim) {
+                $hid = $claim['hostid'];
+                $mac = $claim['mac'];
+                if (count($macsByIp[$proxy][$ip] ?? []) !== 1
+                        || (!empty($result[$hid]) && (count($result[$hid]) !== 1 || !isset($result[$hid][$mac])))) continue;
+                foreach ($result as $other => $identities) {
+                    if ((string) $other !== $hid && isset($identities[$mac])) continue 2;
+                }
+                $result[$hid][$mac] = true;
             }
         }
         return $result;
