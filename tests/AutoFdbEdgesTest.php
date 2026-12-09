@@ -579,6 +579,14 @@ t('P8 IP-MIB legacy conflict',$ipIdentity(array_merge($ipRows,[$legacy])),[]);
 $dupe=$ipHosts;$dupe['14']=['proxyid'=>'100','interfaces'=>[['ip'=>'192.0.2.8']]];
 t('P8 IP-MIB duplicate host IP',$ipIdentity($ipRows,'100',$dupe),[]);
 
+// Time coherence boundaries for independently polled columns.
+$skew=$ipRows;$skew[2]['lastclock']=$skew[0]['lastclock']-360;
+t('P8 IP-MIB clock skew 360 accepted',$ipIdentity($skew),['02:10:20:30:40:50'=>true]);
+$skew[2]['lastclock']--;
+t('P8 IP-MIB clock skew 361 rejected',$ipIdentity($skew),[]);
+$duplicate=$ipRows[2];$duplicate['lastclock']--;
+t('P8 IP-MIB ambiguous sample clock rejected',$ipIdentity(array_merge($ipRows,[$duplicate])),[]);
+
 if ($failed) {
     fwrite(STDERR,"FAILURES: $failed\n");
     exit(1);
