@@ -5,6 +5,8 @@ declare(strict_types = 1);
 
 namespace Modules\NetworkTopology\Topology;
 
+require_once __DIR__ . '/PortIdentityResolver.php';
+
 /**
  * Infer links only when a scoped host has a known MAC and exactly one fresh,
  * LLDP-classified access port. Manual/LLDP links take precedence.
@@ -418,22 +420,7 @@ final class AutoFdbEdges {
      */
     /** Resolve explicit GigabitEthernet aliases against the whole IF-MIB map. */
     public static function resolveTransitLabel(string $label, array $names): ?string {
-        $normalize = static function (string $value): string {
-            $value = strtolower(trim($value));
-            if (preg_match('/^(?:g|gi|gigabitethernet)([0-9]+(?:\/[0-9]+)*)$/D', $value, $m)) {
-                return 'gigabitethernet' . $m[1];
-            }
-            return $value;
-        };
-        $wanted = $normalize($label);
-        if ($wanted === '' || ctype_digit($wanted)) return null;
-        $matches = [];
-        foreach ($names as $idx => $name) {
-            if ($normalize((string) $name) === $wanted) {
-                $matches[(string) $idx] = (string) $name;
-            }
-        }
-        return count($matches) === 1 ? reset($matches) : null;
+        return PortIdentityResolver::uniqueName($label, $names);
     }
 
     private static function logicalPortsByIfType(
