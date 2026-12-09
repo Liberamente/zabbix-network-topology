@@ -241,7 +241,10 @@ final class AutoFdbEdges {
             $portKey = (string) $hit['hostid'] . '|' . (string) $hit['port'];
             $learnedOnPort[$portKey][(string) $hit['mac']] = true;
         }
-        $identity = self::macsByHost($hosts, $arpRows, $now, $ruckusApRows, $neighborPilotProxy);
+        $localDiag = [];
+        $localAccepted = [];
+        $identity = self::macsByHost($hosts, $arpRows, $now, $ruckusApRows, $neighborPilotProxy, $localDiag, $localAccepted);
+        if ($neighborPilotProxy !== null) $diagnostics['local_identity'] = $localDiag;
         $diagnostics['identified_hosts'] = count(array_filter($identity));
         foreach ($hosts as $hid => $_host) {
             if (empty($identity[$hid])) self::reject($diagnostics, 'no_mac_identity');
@@ -263,6 +266,7 @@ final class AutoFdbEdges {
             $hid = (string) $hid;
             if (isset($manualUplinks[$hid]) || isset($alreadyLinked[$hid])) {
                 self::reject($diagnostics, 'existing_or_manual_link');
+                if (isset($localAccepted[$hid])) $diagnostics['local_identity']['existing_edge']++;
                 continue;  // Keep every existing LLDP and manual connection.
             }
             $candidates = [];
@@ -380,6 +384,7 @@ final class AutoFdbEdges {
             $edges = $updated;
             $alreadyLinked[$hid] = true;
             $diagnostics['added']++;
+            if (isset($localAccepted[$hid])) $diagnostics['local_identity']['fdb_added']++;
             if (++$new >= self::MAX_NEW_EDGES) {
                 break;
             }
@@ -475,7 +480,10 @@ final class AutoFdbEdges {
 
     /** Shared MAC identity for FDB and Wi-Fi: tags, inventory, scoped router ARP. */
     public static function macsByHost(array $hosts, array $arpRows, int $now,
-            array $ruckusApRows = [], ?string $localIdentityProxy = null): array {
+            array $ruckusApRows = [], ?string $localIdentityProxy = null,
+            ?array &$localDiag = null, ?array &$localAccepted = null): array {
+        $localDiag = array_fill_keys(['reporters','template_ok','snapshot_items','item_ok','snapshot_valid','local_entries','ip_conflict','existing_mac_conflict','arp_conflict','mac_conflict','accepted','existing_edge','fdb_added'], 0);
+        $localAccepted = [];
         $result = [];
         $ips = [];
         foreach ($hosts as $id => $host) {
@@ -518,6 +526,7 @@ final class AutoFdbEdges {
                     }
                 }
             }
+            $localDiag['reporters'] = count($reporters);
             if (count($reporters) === 1) {
                 $owner = (string) array_key_first($reporters);
                 $reporter = $reporters[$owner];
@@ -525,6 +534,8 @@ final class AutoFdbEdges {
                 $snapshots = array_values(array_filter($arpRows, static fn($r) =>
                     (string) ($r['hostid'] ?? '') === $owner
                     && ($r['key_'] ?? '') === 'nt.neighbors.snapshot'));
+                $localDiag['template_ok'] = (int) in_array('Network Topology - Proxy Neighbors by Zabbix agent active', $templates, true);
+                $localDiag['snapshot_items'] = count($snapshots);
                 if (in_array('Network Topology - Proxy Neighbors by Zabbix agent active', $templates, true)
                         && count($snapshots) === 1) {
                     $row = $snapshots[0];
@@ -533,14 +544,19 @@ final class AutoFdbEdges {
                             && (string) ($row['status'] ?? '') === '0'
                             && (string) ($row['state'] ?? '') === '0'
                             && self::fresh((int) ($row['lastclock'] ?? 0), $now)) {
+                        $localDiag['item_ok']++;
                         $snapshot = self::neighborSnapshot($row, $now);
+                        $localDiag['snapshot_valid'] = (int) ($snapshot !== null);
                         $entries = $snapshot['local_interfaces'] ?? [];
+                        $localDiag['local_entries'] = count($entries);
                         // Multiple LAN identities are deferred until their
                         // independent attachment semantics can be validated.
                         if (count($entries) === 1) {
                             $ip = $entries[0]['ip'];
                             $mac = $entries[0]['mac'];
                             $owners = $ips[$localIdentityProxy][$ip] ?? [];
+                            if ($owners && (count($owners) !== 1 || !isset($owners[$owner]))) $localDiag['ip_conflict']++;
+                            if (!empty($result[$owner]) && (!isset($result[$owner][$mac]) || count($result[$owner]) !== 1)) $localDiag['existing_mac_conflict']++;
                             if ((!$owners || (count($owners) === 1 && isset($owners[$owner])))
                                     && (empty($result[$owner]) || isset($result[$owner][$mac]) && count($result[$owner]) === 1)) {
                                 $localClaims[$localIdentityProxy][$ip] = ['hostid'=>$owner,'mac'=>$mac];
@@ -653,12 +669,14 @@ final class AutoFdbEdges {
             foreach ($claims as $ip => $claim) {
                 $hid = $claim['hostid'];
                 $mac = $claim['mac'];
-                if (count($macsByIp[$proxy][$ip] ?? []) !== 1
-                        || (!empty($result[$hid]) && (count($result[$hid]) !== 1 || !isset($result[$hid][$mac])))) continue;
+                if (count($macsByIp[$proxy][$ip] ?? []) !== 1) { $localDiag['arp_conflict']++; continue; }
+                if (!empty($result[$hid]) && (count($result[$hid]) !== 1 || !isset($result[$hid][$mac]))) { $localDiag['existing_mac_conflict']++; continue; }
                 foreach ($result as $other => $identities) {
-                    if ((string) $other !== $hid && isset($identities[$mac])) continue 2;
+                    if ((string) $other !== $hid && isset($identities[$mac])) { $localDiag['mac_conflict']++; continue 2; }
                 }
                 $result[$hid][$mac] = true;
+                $localDiag['accepted']++;
+                $localAccepted[$hid] = true;
             }
         }
         return $result;
