@@ -95,5 +95,20 @@ $badWifi[0]['lastvalue'] = wifi('01:00:5e:00:00:01');
 expect('Multicast MAC ignored',count(runWifi($hosts,$badWifi,$a)),0);
 expect('Unknown device not invented',count(runWifi($hosts,[item('20','nt.wifi.clients',wifi('02:aa:bb:cc:dd:ee'))],$a)),0);
 
+
+$snapshot = ['schema_version'=>1,'generated_at'=>$now-30,'local_interfaces'=>[],
+    'neighbors'=>[['ip'=>'192.0.2.147','mac'=>$mac,'interface'=>'lan0','state'=>['STALE']]]];
+$proxyRows = [item('22','nt.neighbors.snapshot',json_encode($snapshot))];
+$proxyWifi = runWifi($hosts,$w,$proxyRows,$existing);
+expect('P8 proxy identity preserves Wi-Fi priority',count($proxyWifi),2);
+expect('P8 proxy identity yields wireless association',$proxyWifi[1]['src']??null,['wifi']);
+expect('P8 conflicting ARP sources rejected',count(runWifi($hosts,$w,
+    array_merge($proxyRows,[item('22','nt.arp',arp('192.0.2.147','02:aa:bb:cc:dd:02'))]))),0);
+$foreign=$hosts; $foreign['22']['proxyid']='200';
+expect('P8 foreign proxy snapshot ignored',count(runWifi($foreign,$w,$proxyRows)),0);
+$snapshot['generated_at']=$now-1800;
+expect('P8 stale embedded snapshot ignored',count(runWifi($hosts,$w,
+    [item('22','nt.neighbors.snapshot',json_encode($snapshot))])),0);
+
 if ($failed) exit(1);
 echo "All Auto Wi-Fi edge tests passed.\n";
