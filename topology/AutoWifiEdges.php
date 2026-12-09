@@ -33,7 +33,7 @@ final class AutoWifiEdges {
         $arpRows = [];
         foreach ($walkItems as $it) {
             $hid = (string) ($it['hostid'] ?? '');
-            if (($it['key_'] ?? '') === 'nt.arp' && isset($hosts[$hid])
+            if (in_array(($it['key_'] ?? ''), ['nt.arp', 'nt.neighbors.snapshot'], true) && isset($hosts[$hid])
                     && self::validItem($it, $now, self::MAX_ARP_AGE)) {
                 $arpRows[] = $it;
             }
