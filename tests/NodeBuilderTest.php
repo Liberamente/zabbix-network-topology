@@ -181,6 +181,40 @@ check('Bridge-Bit schlaegt Gruppe "Storage room"', $typ['h3'] ?? null, 'switch')
 check('Nachbartabelle schlaegt Gruppe "Backups"',  $typ['h4'] ?? null, 'switch');
 check('ohne beides entscheidet die Gruppe',        $typ['h5'] ?? null, 'camera');
 
+// Hardware recognition only replaces generic fallback and not explicit caps.
+$hardwareHosts = ['h6'=>mkHost('device-06','Device 06',2,'192.0.2.6')];
+$hardwareContext = $context;
+$hardwareContext['hardware_types'] = ['h6'=>'switch'];
+$hardwareTags = ['icon_override'=>[], 'show_keys'=>[], 'links'=>[]];
+$buildType = static fn($h,$t,$c) => NodeBuilder::build($h,$metrics,$t,$problems,$c)['nodes'][0]['type'];
+check('P8 known hardware becomes switch',$buildType($hardwareHosts,$hardwareTags,$hardwareContext),'switch');
+$override=$hardwareTags; $override['icon_override']['h6']='router';
+check('P8 explicit icon wins',$buildType($hardwareHosts,$override,$hardwareContext),'router');
+$named=$hardwareHosts; $named['h6']['host']='fw-edge';
+check('P8 existing name classification preserved',$buildType($named,$hardwareTags,$hardwareContext),'firewall');
+$withCaps=$hardwareContext; $withCaps['lldp_host_caps']=['h6'=>['WLAN AP']];
+check('P8 explicit LLDP capabilities preserved',$buildType($hardwareHosts,$hardwareTags,$withCaps),'wireless');
+check('P8 no recognition preserves fallback',$buildType($hardwareHosts,$hardwareTags,$context),'server');
+$now=1700000000;
+$items=[];
+foreach (['1'=>'NETGEAR 24-Port Gigabit PoE+ Smart Managed Pro Switch with 4 SFP Ports (GS728TPv2), Software Version synthetic','2'=>'.1.3.6.1.4.1.4526.100.4.48'] as $suffix=>$value) {
+    $items[]=['hostid'=>'h6','type'=>'20','status'=>'0','state'=>'0','lastclock'=>$now-36000,
+        'delay'=>'15m','preprocessing'=>[['type'=>'20','params'=>'12h']],
+        'snmp_oid'=>'get[1.3.6.1.2.1.1.'.$suffix.'.0]','lastvalue'=>$value];
+}
+$recognize=static fn($rows)=>\Modules\NetworkTopology\Topology\PhysicalModelRegistry::recognize(
+    \Modules\NetworkTopology\Topology\PhysicalDeviceIdentity::evidence($rows,'h6',$now),
+    \Modules\NetworkTopology\Topology\PhysicalModelCatalog::identityRules())['device_type']??null;
+check('P8 static identity accepts declared heartbeat',$recognize($items),'switch');
+$stale=$items; $stale[0]['lastclock']=$now-50000;
+check('P8 expired heartbeat rejected',$recognize($stale),null);
+$bad=$items; $bad[1]['state']='1';
+check('P8 unsupported SNMP identity rejected',$recognize($bad),null);
+$bad=$items; $bad[1]['hostid']='h7';
+check('P8 foreign host evidence rejected',$recognize($bad),null);
+$bad=$items; $bad[0]['preprocessing']=[];
+check('P8 missing heartbeat rejected',$recognize($bad),null);
+
 echo "\n", $failures === 0
     ? "=== ALLE TESTS PASS ===\n"
     : "=== {$failures} TEST(S) FEHLGESCHLAGEN ===\n";
