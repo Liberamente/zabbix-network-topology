@@ -39,7 +39,10 @@ final class AutoFdbEdges {
             array $edges, array $manualUplinks, array $metrics, int $now,
             ?array &$diagnostics = null, array $ifTypeItems = [],
             ?string $neighborPilotProxy = null, array $neighborFreshEdges = []): array {
-        $diagnostics = ['added' => 0, 'transit_copies_ignored' => 0, 'rejected' => []];
+        $diagnostics = ['added' => 0, 'transit_copies_ignored' => 0, 'rejected' => [],
+            'complete_fdb_sources' => 0, 'parsed_hits' => 0, 'fresh_cap_items' => 0,
+            'classified_switches' => 0, 'fresh_transit_switches' => 0,
+            'arp_items' => 0, 'identified_hosts' => 0];
         $walks = [];
         $arpRows = [];
         $ruckusApRows = [];
@@ -92,11 +95,14 @@ final class AutoFdbEdges {
                 'ts' => max($w['dot1d']['ts'] ?? 0, $w['dot1q']['ts'] ?? 0),
             ];
         }
+        $diagnostics['complete_fdb_sources'] = count($byHost);
+        $diagnostics['arp_items'] = count($arpRows);
         if (!$byHost) {
             self::reject($diagnostics, 'no_fresh_complete_fdb');
             return $edges;
         }
         $hits = FdbParser::parseHostMap($byHost);
+        $diagnostics['parsed_hits'] = count($hits);
         if (!$hits) {
             self::reject($diagnostics, 'no_parsed_fdb_hit');
             return $edges;
@@ -119,6 +125,8 @@ final class AutoFdbEdges {
         // count heuristic. Unknown switch uplinks must not become 'access'.
         $ports = $lldp['ports'];
         $known = $lldp['known'];
+        $diagnostics['fresh_cap_items'] = count($caps);
+        $diagnostics['classified_switches'] = count($known);
 
         $transitPeers = [];
         // Preserve the legacy exclusion map. New aliases and peer evidence
@@ -185,6 +193,7 @@ final class AutoFdbEdges {
             }
         }
 
+        $diagnostics['fresh_transit_switches'] = count($transitPeers);
         foreach ($freshPorts as $hid => $labels) {
             foreach ($labels as $label => $_) $ports[$hid][$label] = true;
         }
@@ -218,6 +227,7 @@ final class AutoFdbEdges {
             $learnedOnPort[$portKey][(string) $hit['mac']] = true;
         }
         $identity = self::macsByHost($hosts, $arpRows, $now, $ruckusApRows);
+        $diagnostics['identified_hosts'] = count(array_filter($identity));
         foreach ($hosts as $hid => $_host) {
             if (empty($identity[$hid])) self::reject($diagnostics, 'no_mac_identity');
         }
