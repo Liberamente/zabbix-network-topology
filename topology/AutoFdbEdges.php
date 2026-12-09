@@ -37,7 +37,8 @@ final class AutoFdbEdges {
      */
     public static function append(array $hosts, array $walkItems, array $capItems,
             array $edges, array $manualUplinks, array $metrics, int $now,
-            ?array &$diagnostics = null, array $ifTypeItems = []): array {
+            ?array &$diagnostics = null, array $ifTypeItems = [],
+            ?string $neighborPilotProxy = null): array {
         $diagnostics = ['added' => 0, 'transit_copies_ignored' => 0, 'rejected' => []];
         $walks = [];
         $arpRows = [];
@@ -53,6 +54,10 @@ final class AutoFdbEdges {
             }
             $value = (string) ($it['lastvalue'] ?? '');
             if ($value === '') {
+                continue;
+            }
+            if ($key === 'nt.neighbors.snapshot' &&
+                    ($neighborPilotProxy === null || (string) ($hosts[$hid]['proxyid'] ?? '0') !== $neighborPilotProxy)) {
                 continue;
             }
             if (in_array($key, ['nt.arp', 'nt.neighbors.snapshot'], true)) {
@@ -138,7 +143,8 @@ final class AutoFdbEdges {
                     // A remote textual label can differ from IF-MIB spelling.
                     // Never guess a numeric port or choose among duplicate names.
                     $resolved = self::resolveTransitLabel($label, $ifNames[$hid] ?? []);
-                    if ($resolved !== null) {
+                    if ($resolved !== null && $neighborPilotProxy !== null
+                            && (string) ($hosts[$hid]['proxyid'] ?? '0') === $neighborPilotProxy) {
                         $ports[$hid][$resolved] = true;
                         $transitPeers[$hid][$resolved][$peer] = true;
                     }
@@ -240,6 +246,11 @@ final class AutoFdbEdges {
                         // switch-wide access classification. Require a known
                         // neighbor whose observation points back to this switch.
                         $supported = false;
+                        if ($neighborPilotProxy === null || (string) ($hosts[$sw]['proxyid'] ?? '0') !== $neighborPilotProxy) {
+                            self::reject($diagnostics, 'unclassified_switch');
+                            $ambiguous = true;
+                            break;
+                        }
                         foreach ($observed as $upstream => $seenPorts) {
                             if ((string) $upstream === $sw || !isset($known[$upstream])) continue;
                             foreach ($seenPorts as $seenPort => $_seen) {
