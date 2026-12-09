@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\NetworkTopology\Topology;
 
+require_once __DIR__ . '/PortIdentityResolver.php';
+
 /**
  * Attach scoped topology observations to inventory interfaces.
  * LLDP local port numbers are NOT inherently IF-MIB indexes.
@@ -27,7 +29,7 @@ final class PortNeighborMap {
         $names = [];
         foreach ($ports as $i => $port) {
             $ports[$i]['neighbors'] = [];
-            $name = strtolower(trim((string) ($port['fields']['if_name']['value'] ?? '')));
+            $name = PortIdentityResolver::normalize((string) ($port['fields']['if_name']['value'] ?? ''));
             if ($name !== '') $names[$name][] = $i;
         }
         foreach ($edges as $edge) {
@@ -65,6 +67,19 @@ final class PortNeighborMap {
             // LLDP index. Require explicit mapping on an LLDP reporter.
             if ($lldp && !$reporters && $match !== 'lldp_portid') continue;
             if ($lldp && $reporter && $mapped === '' && $match !== 'lldp_portid') continue;
+            // Only remote discovery labels may use the shared alias mapping.
+            // Reporter-local LLDP evidence keeps its explicit mapping rules.
+            // FDB/ARP retain their existing exact-name policy.
+            if (!$reporter && array_intersect($src, ['lldp','cdp'])
+                    && !array_intersect($src, ['fdb','arp'])) {
+                $label = PortIdentityResolver::normalize($label);
+                if ($rawIndex !== '' && count($names[$label] ?? []) === 1
+                        && (string) ($ports[$names[$label][0]]['ifindex'] ?? '') !== $rawIndex) continue;
+            } elseif (count($names[PortIdentityResolver::normalize($label)] ?? []) === 1) {
+                $candidate = $names[PortIdentityResolver::normalize($label)][0];
+                if (strtolower(trim((string) ($ports[$candidate]['fields']['if_name']['value'] ?? ''))) !== $label) continue;
+                $label = PortIdentityResolver::normalize($label);
+            }
             // Numeric interface names are valid only with explicit local LLDP mapping.
             if ($label === '' || (ctype_digit($label) && $mapped === '') || count($names[$label] ?? []) !== 1) continue;
             $i = $names[$label][0];
