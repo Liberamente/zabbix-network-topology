@@ -505,6 +505,44 @@ $badRow['lastvalue']=json_encode($multiLan);
 t('P8 LAN: multiple local interfaces deferred',$lanIdentity($lanHosts,[$badRow]),[]);
 t('P8 LAN: duplicate snapshot rejected',$lanIdentity($lanHosts,[$lanRow,$lanRow]),[]);
 
+// VRRP identities are virtual, but their observed FDB occupancy is retained.
+$virtualHosts = [
+    '11'=>['proxyid'=>'100','interfaces'=>[]],
+    '13'=>['proxyid'=>'100','interfaces'=>[['ip'=>'192.0.2.8']],
+        'tags'=>[['tag'=>'nt:lldp','value'=>'00:00:5E:00:01:99']],
+        'inventory'=>['macaddress_a'=>'0000.5e00.0299']]
+];
+t('P8 VRRP: virtual tags and inventory are not physical identities',
+    AutoFdbEdges::macsByHost($virtualHosts,[],$now),[]);
+$virtualArp = row('11','nt.arp',
+    '.1.3.6.1.2.1.4.22.1.2.1.192.0.2.8 = Hex-STRING: 00 00 5E 00 01 99');
+t('P8 VRRP: virtual ARP rejected',
+    AutoFdbEdges::macsByHost($virtualHosts,[$virtualArp],$now),[]);
+$physicalArp = row('11','nt.arp',
+    '.1.3.6.1.2.1.4.22.1.2.1.192.0.2.8 = Hex-STRING: 02 10 20 30 40 50');
+t('P8 VRRP: virtual and physical ARP conflict remains ambiguous',
+    AutoFdbEdges::macsByHost($virtualHosts,[$virtualArp,$physicalArp],$now),[]);
+t('P8 VRRP: unrelated physical ARP accepted',
+    AutoFdbEdges::macsByHost($virtualHosts,[$physicalArp],$now)['13']??[],
+    ['02:10:20:30:40:50'=>true]);
+$virtualSnapshot=$lanSnapshot;
+$virtualSnapshot['local_interfaces'][0]['mac']='00:00:5e:00:01:99';
+$virtualRow=$lanRow;
+$virtualRow['lastvalue']=json_encode($virtualSnapshot);
+t('P8 VRRP: local virtual identity rejected',$lanIdentity($lanHosts,[$virtualRow]),[]);
+$virtualNeighbor=$p8Snapshot;
+$virtualNeighbor['generated_at']=$now-30;
+$virtualNeighbor['neighbors'][0]['mac']='00:00:5e:00:01:99';
+$virtualNeighborRow=row('14','nt.neighbors.snapshot',json_encode($virtualNeighbor));
+t('P8 VRRP: snapshot virtual neighbor rejected',
+    AutoFdbEdges::macsByHost($p8Hosts,[$virtualNeighborRow],$now)['13']??[],[]);
+$virtualOccupancy=sourceRows();
+$virtualOccupancy[]=row('12','nt.fdb.dot1q',
+    fdb('02:10:20:30:40:50',3).fdb('00:00:5e:00:01:99',3),$now-1);
+$virtualShared=runCase($hosts,$virtualOccupancy,$caps);
+t('P8 VRRP: virtual FDB occupancy keeps access port shared',
+    $virtualShared[0]['fdb_shared_port']??null,true);
+
 if ($failed) {
     fwrite(STDERR,"FAILURES: $failed\n");
     exit(1);
