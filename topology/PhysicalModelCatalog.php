@@ -9,23 +9,23 @@ final class PhysicalModelCatalog {
     /** Identification rules only: no assertion of physical geometry. */
     public static function identityRules(): array {
         return [
-            ['id'=>'cudy-gs2028ps4','vendor'=>'Cudy','model'=>'GS2028PS4-400W','oid'=>'1.3.6.1.4.1.27282.1.1','pattern'=>'~^GS2028PS4-400W$~iD'],
-            ['id'=>'hp-j9726a','vendor'=>'HP','model'=>'J9726A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.152','pattern'=>'~^HP J9726A 2920-24G Switch(?:,|$)~i'],
-            ['id'=>'hp-j9728a','vendor'=>'HP','model'=>'J9728A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.154','pattern'=>'~^HP J9728A 2920-48G Switch(?:,|$)~i'],
-            ['id'=>'netgear-gs728tpv2','vendor'=>'NETGEAR','model'=>'GS728TPv2','oid'=>'1.3.6.1.4.1.4526.100.4.48','pattern'=>'~^NETGEAR 24-Port Gigabit PoE[+] Smart Managed Pro Switch with 4 SFP Ports [(]GS728TPv2[)](?:,|$)~i'],
-            ['id'=>'netgear-gs752tpp','vendor'=>'NETGEAR','model'=>'GS752TPP','oid'=>'1.3.6.1.4.1.4526.100.4.51','pattern'=>'~^NETGEAR 48-Port Gigabit PoE[+] Smart Managed Pro Switch with 4 SFP Ports [(]GS752TPP[)](?:,|$)~i'],
-            ['id'=>'hp-j9729a','vendor'=>'HP','model'=>'J9729A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.155','pattern'=>'~^HP J9729A 2920-48G-POE[+] Switch(?:,|$)~i'],
-            ['id'=>'hp-j9775a','vendor'=>'HP','model'=>'J9775A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.139','pattern'=>'~^HP J9775A 2530-48G Switch(?:,|$)~i'],
-            ['id'=>'mikrotik-crs309','vendor'=>'MikroTik','model'=>'CRS309-1G-8S+','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD'],
+            ['id'=>'cudy-gs2028ps4','device_type'=>'switch','vendor'=>'Cudy','model'=>'GS2028PS4-400W','oid'=>'1.3.6.1.4.1.27282.1.1','pattern'=>'~^GS2028PS4-400W$~iD'],
+            ['id'=>'hp-j9726a','device_type'=>'switch','vendor'=>'HP','model'=>'J9726A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.152','pattern'=>'~^HP J9726A 2920-24G Switch(?:,|$)~i'],
+            ['id'=>'hp-j9728a','device_type'=>'switch','vendor'=>'HP','model'=>'J9728A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.154','pattern'=>'~^HP J9728A 2920-48G Switch(?:,|$)~i'],
+            ['id'=>'netgear-gs728tpv2','device_type'=>'switch','vendor'=>'NETGEAR','model'=>'GS728TPv2','oid'=>'1.3.6.1.4.1.4526.100.4.48','pattern'=>'~^NETGEAR 24-Port Gigabit PoE[+] Smart Managed Pro Switch with 4 SFP Ports [(]GS728TPv2[)](?:,|$)~i'],
+            ['id'=>'netgear-gs752tpp','device_type'=>'switch','vendor'=>'NETGEAR','model'=>'GS752TPP','oid'=>'1.3.6.1.4.1.4526.100.4.51','pattern'=>'~^NETGEAR 48-Port Gigabit PoE[+] Smart Managed Pro Switch with 4 SFP Ports [(]GS752TPP[)](?:,|$)~i'],
+            ['id'=>'hp-j9729a','device_type'=>'switch','vendor'=>'HP','model'=>'J9729A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.155','pattern'=>'~^HP J9729A 2920-48G-POE[+] Switch(?:,|$)~i'],
+            ['id'=>'hp-j9775a','device_type'=>'switch','vendor'=>'HP','model'=>'J9775A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.139','pattern'=>'~^HP J9775A 2530-48G Switch(?:,|$)~i'],
+            ['id'=>'mikrotik-crs309','device_type'=>'switch','vendor'=>'MikroTik','model'=>'CRS309-1G-8S+','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD'],
             // Descriptive identity only; renamed interfaces and hardware variants
             // must not be used to infer connector positions.
             ['id'=>'mikrotik-ccr1009-7g-1c','vendor'=>'MikroTik','model'=>'CCR1009-7G-1C','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CCR1009-7G-1C(?: [0-9]+(?:\\.[0-9]+){1,2}(?:(?:beta|rc)[0-9]+)?(?: \\((?:stable|long-term|testing|development)\\))?)?$~iD'],
             ['id'=>'mikrotik-rbwapg-5hact2hnd','vendor'=>'MikroTik','model'=>'RBwAPG-5HacT2HnD','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS RBwAPG-5HacT2HnD(?: [0-9]+(?:\\.[0-9]+){1,2}(?:(?:beta|rc)[0-9]+)?(?: \\((?:stable|long-term|testing|development)\\))?)?$~iD'],
-            ['id'=>'hpe-jg960a','vendor'=>'HPE','model'=>'OfficeConnect 1950-24G-2SFP+-2XGT','oid'=>'1.3.6.1.4.1.25506.11.1.180','pattern'=>'~^HPE OfficeConnect 1950-24G-2SFP[+]-2XGT\\r?$~im'],
-            ['id'=>'zyxel-gs1900-24','vendor'=>'Zyxel','model'=>'GS1900-24','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1900-24$~iD'],
-            ['id'=>'zyxel-gs1920-48','vendor'=>'Zyxel','model'=>'GS1920-48','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1920-48$~iD'],
-            ['id'=>'aruba-jl261a','vendor'=>'Aruba','model'=>'JL261A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.181.24','pattern'=>'~^Aruba JL261A 2930F-24G-PoE[+]-4SFP Switch(?:,|$)~i'],
-            ['id'=>'aruba-jl262a','vendor'=>'Aruba','model'=>'JL262A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.181.25','pattern'=>'~^Aruba JL262A 2930F-48G-PoE[+]-4SFP Switch(?:,|$)~i']
+            ['id'=>'hpe-jg960a','device_type'=>'switch','vendor'=>'HPE','model'=>'OfficeConnect 1950-24G-2SFP+-2XGT','oid'=>'1.3.6.1.4.1.25506.11.1.180','pattern'=>'~^HPE OfficeConnect 1950-24G-2SFP[+]-2XGT\\r?$~im'],
+            ['id'=>'zyxel-gs1900-24','device_type'=>'switch','vendor'=>'Zyxel','model'=>'GS1900-24','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1900-24$~iD'],
+            ['id'=>'zyxel-gs1920-48','device_type'=>'switch','vendor'=>'Zyxel','model'=>'GS1920-48','oid'=>'1.3.6.1.4.1.890.1.15','pattern'=>'~^GS1920-48$~iD'],
+            ['id'=>'aruba-jl261a','device_type'=>'switch','vendor'=>'Aruba','model'=>'JL261A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.181.24','pattern'=>'~^Aruba JL261A 2930F-24G-PoE[+]-4SFP Switch(?:,|$)~i'],
+            ['id'=>'aruba-jl262a','device_type'=>'switch','vendor'=>'Aruba','model'=>'JL262A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.181.25','pattern'=>'~^Aruba JL262A 2930F-48G-PoE[+]-4SFP Switch(?:,|$)~i']
         ];
     }
 
