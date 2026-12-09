@@ -543,6 +543,42 @@ $virtualShared=runCase($hosts,$virtualOccupancy,$caps);
 t('P8 VRRP: virtual FDB occupancy keeps access port shared',
     $virtualShared[0]['fdb_shared_port']??null,true);
 
+// IP-MIB: full IPv4 index and coherent reporter, never IPv6 suffix matching.
+$ipHosts=$hosts;
+$ipHosts['13']['tags']=[];
+$ipHosts['13']['inventory']=[];
+$ipRows=[];
+foreach (['physaddress'=>[4,'Hex-STRING: 02 10 20 30 40 50'],'type'=>[6,'INTEGER: 3'],'state'=>[7,'INTEGER: 1']] as $name=>$col) {
+    $ipRows[]=row('11','nt.arp.ipmib.'.$name,
+        '.1.3.6.1.2.1.4.35.1.'.$col[0].'.7.1.4.192.0.2.8 = '.$col[1])
+        + ['type'=>'20','status'=>'0','state'=>'0'];
+}
+$ipIdentity=static fn($r,$p='100',$h=null)=>AutoFdbEdges::macsByHost($h??$ipHosts,$r,$now,[],$p)['13']??[];
+t('P8 IP-MIB complete dynamic IPv4',$ipIdentity($ipRows),['02:10:20:30:40:50'=>true]);
+t('P8 IP-MIB pilot default off',$ipIdentity($ipRows,null),[]);
+t('P8 IP-MIB wrong proxy',$ipIdentity($ipRows,'200'),[]);
+t('P8 IP-MIB missing state',$ipIdentity(array_slice($ipRows,0,2)),[]);
+$bad=$ipRows;$bad[2]['lastvalue']=str_replace('INTEGER: 1','INTEGER: 7',$bad[2]['lastvalue']);
+t('P8 IP-MIB incomplete neighbor',$ipIdentity($bad),[]);
+$bad=$ipRows;$bad[1]['lastvalue']=str_replace('INTEGER: 3','INTEGER: 5',$bad[1]['lastvalue']);
+t('P8 IP-MIB local entry not remote endpoint',$ipIdentity($bad),[]);
+$bad=$ipRows;$bad[2]['hostid']='12';
+t('P8 IP-MIB mixed reporters rejected',$ipIdentity($bad),[]);
+$bad=$ipRows;$bad[2]['lastclock']=$now-2000;
+t('P8 IP-MIB stale column rejected',$ipIdentity($bad),[]);
+$bad=$ipRows;$bad[0]['state']='1';
+t('P8 IP-MIB unsupported column rejected',$ipIdentity($bad),[]);
+$bad=$ipRows;foreach($bad as &$r)$r['lastvalue']=str_replace('.7.1.4.192.0.2.8','.7.2.16.0.0.0.0.0.0.0.0.0.0.0.0.192.0.2.8',$r['lastvalue']);unset($r);
+t('P8 IP-MIB IPv6 suffix never mapped to IPv4',$ipIdentity($bad),[]);
+$bad=$ipRows;$bad[2]['lastvalue']=str_replace('.7.1.4.192.0.2.8','.8.1.4.192.0.2.8',$bad[2]['lastvalue']);
+t('P8 IP-MIB mixed interface rejected',$ipIdentity($bad),[]);
+$bad=$ipRows;$bad[0]['lastvalue']=str_replace('02 10 20 30 40 50','00 00 5E 00 01 99',$bad[0]['lastvalue']);
+t('P8 IP-MIB VRRP not identity',$ipIdentity($bad),[]);
+$legacy=row('11','nt.arp','.1.3.6.1.2.1.4.22.1.2.7.192.0.2.8 = Hex-STRING: 02 10 20 30 40 51');
+t('P8 IP-MIB legacy conflict',$ipIdentity(array_merge($ipRows,[$legacy])),[]);
+$dupe=$ipHosts;$dupe['14']=['proxyid'=>'100','interfaces'=>[['ip'=>'192.0.2.8']]];
+t('P8 IP-MIB duplicate host IP',$ipIdentity($ipRows,'100',$dupe),[]);
+
 if ($failed) {
     fwrite(STDERR,"FAILURES: $failed\n");
     exit(1);
