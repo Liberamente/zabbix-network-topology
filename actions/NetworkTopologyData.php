@@ -809,6 +809,15 @@ class NetworkTopologyData extends NetworkTopologyController {
                               $metrics['port_status'] ?? [],
                               $metrics['port_uptime'] ?? []);
         $edges          = $lldp['edges'];
+        $neighborDiagnostics = [
+            'pilot_active' => $neighborPilotProxy !== null,
+            'fresh_lldp_items' => count($neighborFreshItems),
+            'fresh_lldp_edges' => 0,
+            'snapshot_items' => 0,
+            'fdb_switches' => 0,
+            'cap_items' => 0,
+            'fdb' => null,
+        ];
         $neighborFreshEdges = [];
         if ($neighborPilotProxy !== null && $neighborFreshItems) {
             $freshMetrics = MetricExtractor::extract($neighborFreshItems);
@@ -821,6 +830,7 @@ class NetworkTopologyData extends NetworkTopologyController {
             $neighborFreshEdges = $freshDiscovery['edges'];
             unset($freshMetrics, $freshDiscovery);
         }
+        $neighborDiagnostics['fresh_lldp_edges'] = count($neighborFreshEdges);
         unset($neighborFreshItems);
         // ── 5a0. ERKLAERTE UPLINKS (nt:uplink-Tag) ────────────────────────
         // Geraete ohne Nachbarprotokoll — USV, PDU, Drucker — haengen an einem
@@ -886,6 +896,10 @@ class NetworkTopologyData extends NetworkTopologyController {
                             && (string) ($hosts[$hid]['proxyid'] ?? '0') === $neighborPilotProxy;
                     }));
             }
+            $neighborDiagnostics['snapshot_items'] = count(array_filter(
+                is_array($fdb_items) ? $fdb_items : [],
+                static fn($it) => ($it['key_'] ?? '') === 'nt.neighbors.snapshot'
+            ));
             // WLAN association comes before FDB inference: never describe an
             // associated wireless client as a direct copper switch link.
             // Only read items of the already visible hosts in this group.
@@ -1008,11 +1022,14 @@ class NetworkTopologyData extends NetworkTopologyController {
                     'search' => ['key_' => 'net.if.type[ifType.'],
                     'monitored' => true,
                 ]);
+                $neighborDiagnostics['fdb_switches'] = count($fdb_switches);
+                $neighborDiagnostics['cap_items'] = count($caps);
                 $fdbDiagnostics = null;
                 $edges = AutoFdbEdges::append($hosts, $fdb_items, $caps, $edges,
                     $host_uplink, $metrics, time(), $fdbDiagnostics,
                     is_array($ifTypeItems) ? $ifTypeItems : [], $neighborPilotProxy,
                     $neighborFreshEdges);
+                $neighborDiagnostics['fdb'] = $fdbDiagnostics;
 
                 // Opt-in once per group/proxy, not once per phone or endpoint.
                 // We already have group-scoped host tags and FDB switch IDs:
@@ -1236,6 +1253,7 @@ class NetworkTopologyData extends NetworkTopologyController {
             // beim ersten Cache-Treffer, waehrend die gekappte Karte bleibt.
             'edges_truncated' => LldpEdgeBuilder::lastTruncated(),
         ];
+        $core['neighbor_diagnostics'] = $neighborDiagnostics;
         $core['scope_hostids'] = array_keys($hosts);
         NtCache::set('data_payload', $cache_parts, $core, self::CACHE_TTL);
 
@@ -1518,6 +1536,11 @@ class NetworkTopologyData extends NetworkTopologyController {
         $_payload = $this->encodeJson(
             ['nodes' => $nodes, 'edges' => $edges,
              'ping_filter' => $pingFilter,
+             'neighbor_diagnostics' => ($core['neighbor_diagnostics'] ?? []) + [
+                 'cache_hit' => $cache_hit,
+                 'edges_before_ping_filter' => count($core['edges'] ?? []),
+                 'edges_returned' => count($edges),
+             ],
              'lldp_unmatched' => $core['lldp_unmatched'] ?? [],
              // Ghosts have no successful ICMP item; never re-inject them
              // when the operator explicitly requests ping-positive hosts.
