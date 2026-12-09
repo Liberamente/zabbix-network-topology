@@ -27,10 +27,14 @@ final class PortNeighborMap {
             array $edges, array $localPortMap = []): array {
         if (!isset($visibleHosts[$hostid])) return [];
         $names = [];
+        $aliases = [];
         foreach ($ports as $i => $port) {
             $ports[$i]['neighbors'] = [];
-            $name = PortIdentityResolver::normalize((string) ($port['fields']['if_name']['value'] ?? ''));
-            if ($name !== '') $names[$name][] = $i;
+            $name = strtolower(trim((string) ($port['fields']['if_name']['value'] ?? '')));
+            if ($name !== '') {
+                $names[$name][] = $i;
+                $aliases[PortIdentityResolver::normalize($name)][] = $i;
+            }
         }
         foreach ($edges as $edge) {
             $from = (string) ($edge['from'] ?? '');
@@ -67,22 +71,22 @@ final class PortNeighborMap {
             // LLDP index. Require explicit mapping on an LLDP reporter.
             if ($lldp && !$reporters && $match !== 'lldp_portid') continue;
             if ($lldp && $reporter && $mapped === '' && $match !== 'lldp_portid') continue;
-            // Only remote discovery labels may use the shared alias mapping.
-            // Reporter-local LLDP evidence keeps its explicit mapping rules.
-            // FDB/ARP retain their existing exact-name policy.
-            if (!$reporter && array_intersect($src, ['lldp','cdp'])
+            // Preserve exact-name mappings and their legacy index semantics.
+            // Only a new remote discovery alias may use the canonical fallback.
+            if ($label === '' || (ctype_digit($label) && $mapped === '')) continue;
+            $exact = $names[$label] ?? [];
+            if (count($exact) === 1) {
+                $i = $exact[0];
+            } elseif (!$exact && !$reporter && $reporters
+                    && array_intersect($src, ['lldp','cdp'])
                     && !array_intersect($src, ['fdb','arp'])) {
-                $label = PortIdentityResolver::normalize($label);
-                if ($rawIndex !== '' && count($names[$label] ?? []) === 1
-                        && (string) ($ports[$names[$label][0]]['ifindex'] ?? '') !== $rawIndex) continue;
-            } elseif (count($names[PortIdentityResolver::normalize($label)] ?? []) === 1) {
-                $candidate = $names[PortIdentityResolver::normalize($label)][0];
-                if (strtolower(trim((string) ($ports[$candidate]['fields']['if_name']['value'] ?? ''))) !== $label) continue;
-                $label = PortIdentityResolver::normalize($label);
-            }
-            // Numeric interface names are valid only with explicit local LLDP mapping.
-            if ($label === '' || (ctype_digit($label) && $mapped === '') || count($names[$label] ?? []) !== 1) continue;
-            $i = $names[$label][0];
+                $candidates = $aliases[PortIdentityResolver::normalize($label)] ?? [];
+                if (count($candidates) !== 1) continue;
+                $i = $candidates[0];
+                // An additional conflicting legacy index cannot authorize a
+                // new alias mapping. It is not used to select a candidate.
+                if ($rawIndex !== '' && (string) ($ports[$i]['ifindex'] ?? '') !== $rawIndex) continue;
+            } else continue;
             $verified = ($edge['confirmed'] ?? false) === true
                 && (bool) array_intersect($src, ['lldp','cdp'])
                 && !array_intersect($src, ['fdb','arp'])
