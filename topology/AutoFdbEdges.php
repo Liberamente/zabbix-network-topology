@@ -61,11 +61,11 @@ final class AutoFdbEdges {
             if ($value === '') {
                 continue;
             }
-            if ($key === 'nt.neighbors.snapshot' &&
+            if (($key === 'nt.neighbors.snapshot' || in_array($key, ['nt.arp.ipmib.physaddress', 'nt.arp.ipmib.type', 'nt.arp.ipmib.state'], true)) &&
                     ($neighborPilotProxy === null || (string) ($hosts[$hid]['proxyid'] ?? '0') !== $neighborPilotProxy)) {
                 continue;
             }
-            if (in_array($key, ['nt.arp', 'nt.neighbors.snapshot'], true)) {
+            if (in_array($key, ['nt.arp', 'nt.neighbors.snapshot', 'nt.arp.ipmib.physaddress', 'nt.arp.ipmib.type', 'nt.arp.ipmib.state'], true)) {
                 $arpRows[] = $it;
             } elseif (in_array($key, [
                 'nt.wifi.zd.ap.1', 'nt.wifi.zd.ap.3', 'nt.wifi.zd.ap.10'
@@ -571,7 +571,51 @@ final class AutoFdbEdges {
         foreach ($localClaims as $proxy => $claims) {
             foreach ($claims as $ip => $claim) $macsByIp[$proxy][$ip][$claim['mac']] = true;
         }
+        // Join all three columns by reporter and complete InetAddress index.
+        // Never feed IP-MIB rows into the legacy suffix-only parser.
+        $ipmib = [];
         foreach ($arpRows as $row) {
+            $key = (string) ($row['key_'] ?? '');
+            $column = ['nt.arp.ipmib.physaddress'=>4,'nt.arp.ipmib.type'=>6,'nt.arp.ipmib.state'=>7][$key] ?? null;
+            if ($column === null) continue;
+            $router = (string) ($row['hostid'] ?? '');
+            $proxy = (string) ($hosts[$router]['proxyid'] ?? '0');
+            if ($localIdentityProxy === null || $proxy === '0' || $proxy !== $localIdentityProxy
+                    || (string) ($row['type'] ?? '') !== '20'
+                    || (string) ($row['status'] ?? '') !== '0'
+                    || (string) ($row['state'] ?? '') !== '0'
+                    || !self::fresh((int) ($row['lastclock'] ?? 0), $now)) continue;
+            $raw = (string) ($row['lastvalue'] ?? '');
+            if (strlen($raw) > 1048576) continue;
+            foreach (FdbParser::lines($raw) as [$oid,$value]) {
+                $prefix = '1.3.6.1.2.1.4.35.1.' . $column . '.';
+                $oid = ltrim($oid, '.');
+                if (strpos($oid, $prefix) !== 0) continue;
+                $index = substr($oid, strlen($prefix));
+                if (!preg_match('/^([1-9][0-9]{0,9})\.1\.4\.([0-9]{1,3}(?:\.[0-9]{1,3}){3})$/D', $index, $m)) continue;
+                $ip = $m[2];
+                if (!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)
+                        || !isset($ips[$proxy][$ip]) || count($ips[$proxy][$ip]) !== 1) continue;
+                $first = (int) explode('.', $ip)[0];
+                if ($first === 0 || $first === 127 || $first >= 224 || strpos($ip,'169.254.') === 0) continue;
+                $ipmib[$router][$index]['ip'] = $ip;
+                $ipmib[$router][$index][$column][$value] = true;
+            }
+        }
+        foreach ($ipmib as $router => $entries) {
+            $proxy = (string) $hosts[$router]['proxyid'];
+            foreach ($entries as $entry) {
+                if (count($entry[4] ?? []) !== 1 || count($entry[6] ?? []) !== 1
+                        || count($entry[7] ?? []) !== 1) continue;
+                // dynamic/static; reachable/stale/delay/probe.
+                if (!in_array((string) array_key_first($entry[6]), ['3','4'],true)
+                        || !in_array((string) array_key_first($entry[7]), ['1','2','3','4'],true)) continue;
+                $macs = self::parseMacs((string) array_key_first($entry[4]));
+                if (count($macs) === 1) $macsByIp[$proxy][$entry['ip']][$macs[0]] = true;
+            }
+        }
+        foreach ($arpRows as $row) {
+            if (in_array(($row['key_'] ?? ''), ['nt.arp.ipmib.physaddress', 'nt.arp.ipmib.type', 'nt.arp.ipmib.state'], true)) continue;
             $router = (string) ($row['hostid'] ?? '');
             $proxy = (string) ($hosts[$router]['proxyid'] ?? '0');
             if ($proxy === '0' || $proxy === '' || !self::fresh((int) ($row['lastclock'] ?? 0), $now)
