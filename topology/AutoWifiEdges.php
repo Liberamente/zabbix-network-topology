@@ -25,7 +25,7 @@ final class AutoWifiEdges {
      * @param array $manual      Parsed nt:uplink tags, by hostid
      */
     public static function append(array $hosts, array $wifiItems, array $walkItems,
-            array $edges, array $manual, int $now): array {
+            array $edges, array $manual, int $now, ?string $neighborPilotProxy = null): array {
         if (!$hosts || !$wifiItems || count($edges) >= self::MAX_TOTAL_EDGES) {
             return $edges;
         }
@@ -33,12 +33,12 @@ final class AutoWifiEdges {
         $arpRows = [];
         foreach ($walkItems as $it) {
             $hid = (string) ($it['hostid'] ?? '');
-            if (in_array(($it['key_'] ?? ''), ['nt.arp', 'nt.neighbors.snapshot'], true) && isset($hosts[$hid])
+            if (in_array(($it['key_'] ?? ''), ['nt.arp', 'nt.neighbors.snapshot', 'nt.arp.ipmib.physaddress', 'nt.arp.ipmib.type', 'nt.arp.ipmib.state'], true) && isset($hosts[$hid])
                     && self::validItem($it, $now, self::MAX_ARP_AGE)) {
                 $arpRows[] = $it;
             }
         }
-        $identity = AutoFdbEdges::macsByHost($hosts, $arpRows, $now);
+        $identity = AutoFdbEdges::macsByHost($hosts, $arpRows, $now, [], $neighborPilotProxy);
         $owners = [];
         foreach ($identity as $hid => $macs) {
             foreach ($macs as $mac => $_) {
