@@ -60,4 +60,41 @@ check(PortNeighborMap::attach($numeric,'1',$hosts,[$numericEdge])[0]['neighbors'
 $numericEdge['src'] = ['fdb'];
 $numericEdge['ports']['1'] = '23';
 check(PortNeighborMap::attach($numeric,'1',$hosts,[$numericEdge],['501'=>'23'])[0]['neighbors'],[]);
+// Remote discovery aliases must resolve uniquely, never by numeric suffix.
+$remotePorts = [
+    ['ifindex'=>'24','fields'=>['if_name'=>['value'=>'GigabitEthernet24']]],
+    ['ifindex'=>'51','fields'=>['if_name'=>['value'=>'GigabitEthernet51']]]
+];
+$remoteAlias = ['id'=>'alias','from'=>'2','to'=>'1','src'=>['lldp','cdp'],
+    'reporters'=>['2'],'ports'=>['1'=>'g24'],'confirmed'=>false,'confidence'=>75];
+$result = PortNeighborMap::attach($remotePorts,'1',$hosts,[$remoteAlias]);
+check($result[0]['neighbors'][0]['hostid'],'2');
+check($result[0]['neighbors'][0]['sources'],['lldp','cdp']);
+check($result[0]['neighbors'][0]['confidence'],75);
+check($result[0]['neighbors'][0]['edge_confirmed'],false);
+check($result[1]['neighbors'],[]);
+$remoteAlias['ports']['1']='g51';
+check(PortNeighborMap::attach($remotePorts,'1',$hosts,[$remoteAlias])[1]['neighbors'][0]['hostid'],'2');
+$remoteAlias['ports']['1']='g24';
+$duplicate=$remotePorts;
+$duplicate[]=['ifindex'=>'99','fields'=>['if_name'=>['value'=>'Gi24']]];
+check(PortNeighborMap::attach($duplicate,'1',$hosts,[$remoteAlias])[0]['neighbors'],[]);
+$conflict=$remoteAlias;
+$conflict['port_idx']['1']='51';
+check(PortNeighborMap::attach($remotePorts,'1',$hosts,[$conflict])[0]['neighbors'],[]);
+$unknown=$remoteAlias;
+$unknown['ports']['1']='24';
+check(PortNeighborMap::attach($remotePorts,'1',$hosts,[$unknown])[0]['neighbors'],[]);
+$unknown['ports']['1']='g25';
+check(PortNeighborMap::attach($remotePorts,'1',$hosts,[$unknown])[0]['neighbors'],[]);
+check(PortNeighborMap::attach($remotePorts,'1',['1'=>true],[$remoteAlias])[0]['neighbors'],[]);
+$local=$remoteAlias;
+$local['reporters']=['1'];
+check(PortNeighborMap::attach($remotePorts,'1',$hosts,[$local])[0]['neighbors'],[]);
+$inferred=$remoteAlias;
+$inferred['src']=['fdb'];
+check(PortNeighborMap::attach($remotePorts,'1',$hosts,[$inferred])[0]['neighbors'],[]);
+$stacked=[['ifindex'=>'17','fields'=>['if_name'=>['value'=>'GigabitEthernet1/0/5']]]];
+$remoteAlias['ports']['1']='Gi1/0/5';
+check(PortNeighborMap::attach($stacked,'1',$hosts,[$remoteAlias])[0]['neighbors'][0]['hostid'],'2');
 echo "Port neighbor scope and mapping regressions PASS\n";
