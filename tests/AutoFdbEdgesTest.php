@@ -378,7 +378,7 @@ unset($p8Link[0]['port_idx']['12']);
 $p8Caps = [$caps[0]];
 $p8Result = runCase($p8Hosts,$p8Rows,$p8Caps,$p8Link);
 t('P8: snapshot plus upstream LLDP identifies terminal',count($p8Result),2);
-t('P8: terminal switch and port',[$p8Result[1]['from']??null,
+t('P8: terminal switch and port',[(string)($p8Result[1]['from']??''),
     $p8Result[1]['ports']['12']??null],['12','GigabitEthernet3']);
 t('P8: strictly inferred',[$p8Result[1]['confirmed']??null,$p8Result[1]['src']??null],[false,['fdb']]);
 t('P8: no upstream capabilities, no inference',count(runCase($p8Hosts,$p8Rows,[],$p8Link)),1);
