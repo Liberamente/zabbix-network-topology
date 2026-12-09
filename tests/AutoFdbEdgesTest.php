@@ -359,6 +359,48 @@ AutoFdbEdges::append($cascadeHosts, $cascadeRows, $cascadeCaps,
 t('Five switches: four documented transit copies counted', $diagnostics['transit_copies_ignored'], 4);
 t('Five switches: one addition counted', $diagnostics['added'], 1);
 
+
+ // P8: an endpoint on a switch without local LLDP, with scoped upstream evidence.
+$p8Hosts = $hosts;
+$p8Hosts['13']['tags'] = [];
+$p8Hosts['14'] = ['host'=>'proxy-fixture','proxyid'=>'100','interfaces'=>[]];
+$p8Rows = sourceRows();
+$p8Rows[] = row('12','nt.fdb.ifname',
+    '.1.3.6.1.2.1.31.1.1.1.1.3 = STRING: "GigabitEthernet3"' . "\n" .
+    '.1.3.6.1.2.1.31.1.1.1.1.24 = STRING: "GigabitEthernet24"', $now-1);
+$p8Snapshot = ['schema_version'=>1,'generated_at'=>$now-30,'local_interfaces'=>[],
+    'neighbors'=>[['ip'=>'192.0.2.8','mac'=>'02:10:20:30:40:50',
+        'interface'=>'lan0','state'=>['STALE']]]];
+$p8Rows[] = row('14','nt.neighbors.snapshot',json_encode($p8Snapshot));
+$p8Link = $switchLink;
+$p8Link[0]['ports']['12']='g24';
+unset($p8Link[0]['port_idx']['12']);
+$p8Caps = [$caps[0]];
+$p8Result = runCase($p8Hosts,$p8Rows,$p8Caps,$p8Link);
+t('P8: snapshot plus upstream LLDP identifies terminal',count($p8Result),2);
+t('P8: terminal switch and port',[$p8Result[1]['from']??null,
+    $p8Result[1]['ports']['12']??null],['12','GigabitEthernet3']);
+t('P8: strictly inferred',[$p8Result[1]['confirmed']??null,$p8Result[1]['src']??null],[false,['fdb']]);
+t('P8: no upstream capabilities, no inference',count(runCase($p8Hosts,$p8Rows,[],$p8Link)),1);
+t('P8: no upstream link, no inference',count(runCase($p8Hosts,$p8Rows,$p8Caps)),0);
+t('P8: unique alias',AutoFdbEdges::resolveTransitLabel('g24',['24'=>'GigabitEthernet24']),'GigabitEthernet24');
+t('P8: ambiguous alias',AutoFdbEdges::resolveTransitLabel('g24',['24'=>'GigabitEthernet24','25'=>'Gi24']),null);
+t('P8: numeric alias not guessed',AutoFdbEdges::resolveTransitLabel('24',['24'=>'GigabitEthernet24']),null);
+$p8Alien=$p8Hosts;
+$p8Alien['14']['proxyid']='200';
+t('P8: snapshot from another proxy ignored',count(runCase($p8Alien,$p8Rows,$p8Caps,$p8Link)),1);
+$p8Hidden=$p8Hosts;
+unset($p8Hidden['14']);
+t('P8: snapshot from invisible host ignored',count(runCase($p8Hidden,$p8Rows,$p8Caps,$p8Link)),1);
+$p8Stale=$p8Rows;
+$p8Snapshot['generated_at']=$now-2000;
+$p8Stale[count($p8Stale)-1]['lastvalue']=json_encode($p8Snapshot);
+t('P8: old snapshot ignored even with fresh item clock',count(runCase($p8Hosts,$p8Stale,$p8Caps,$p8Link)),1);
+$p8Conflict=$p8Rows;
+$p8Conflict[]=row('11','nt.arp',
+    '.1.3.6.1.2.1.4.22.1.2.1.192.0.2.8 = Hex-STRING: 02 10 20 30 40 51');
+t('P8: conflicting SNMP and proxy ARP ignored',count(runCase($p8Hosts,$p8Conflict,$p8Caps,$p8Link)),1);
+
 if ($failed) {
     fwrite(STDERR,"FAILURES: $failed\n");
     exit(1);
