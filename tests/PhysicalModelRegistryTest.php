@@ -82,4 +82,39 @@ $bad = $e; $bad['sysdescr'] = 'RouterOS Other';
 check(PhysicalModelRegistry::resolve($bad,$tags,$catalog) === null,'tag rejects contradictory description');
 $bad = $e; $bad['partial']['sysobjectid'] = '1.3.6.1.4.1.32473.1';
 check(PhysicalModelRegistry::resolve($bad,$tags,$catalog) === null,'tag rejects incompatible OID');
+require_once __DIR__ . '/../topology/PhysicalPortLayout.php';
+$models = [
+    ['hp-j9726a','1.3.6.1.4.1.11.2.3.7.11.152','HP J9726A 2920-24G Switch, revision synthetic',20,4,0,true,''],
+    ['hp-j9728a','1.3.6.1.4.1.11.2.3.7.11.154','HP J9728A 2920-48G Switch, revision synthetic',44,4,0,true,''],
+    ['netgear-gs728tpv2','1.3.6.1.4.1.4526.100.4.48','NETGEAR 24-Port Gigabit PoE+ Smart Managed Pro Switch with 4 SFP Ports (GS728TPv2), Software Version synthetic',24,0,4,false,'GigabitEthernet'],
+    ['netgear-gs752tpp','1.3.6.1.4.1.4526.100.4.51','NETGEAR 48-Port Gigabit PoE+ Smart Managed Pro Switch with 4 SFP Ports (GS752TPP), Software Version synthetic',48,0,4,false,'GigabitEthernet']
+];
+foreach ($models as [$modelId,$oid,$descr,$copper,$combo,$sfp,$oobm,$prefix]) {
+    $fixture=['conflict'=>false,'partial'=>['sysobjectid'=>'.'.$oid],'sysdescr'=>$descr];
+    check((PhysicalModelRegistry::recognize($fixture,$rules)['id']??null)===$modelId,'P8 recognition '.$modelId);
+    $selection=PhysicalModelRegistry::resolve($fixture,[],$catalog);
+    check(($selection['profile']['id']??null)===$modelId,'P8 automatic profile '.$modelId);
+    $p=$selection['profile'];
+    check($p['validated']===false,'P8 provisional geometry');
+    $counts=array_count_values(array_column($p['slots'],'connector'));
+    check(($counts['rj45']??0)===$copper+(int)$oobm,'P8 copper count');
+    check(($counts['combo']??0)===$combo && ($counts['sfp']??0)===$sfp,'P8 optical and combo counts');
+    $ports=[];
+    foreach ($p['slots'] as $i=>$slot) {
+        $name=$slot['id']==='OOBM'?'oobm0':$prefix.$slot['id'];
+        check($slot['if_names']===[$name],'P8 exact IF-MIB alias');
+        $ports[]=['ifindex'=>(string)(900+$i),'kind'=>'ethernet_candidate','fields'=>['if_name'=>['value'=>$name]],'neighbors'=>[['hostid'=>'42','sources'=>['fdb'],'edge_confirmed'=>false]]];
+    }
+    $ports[]=['ifindex'=>'10000','kind'=>'lag','fields'=>['if_name'=>['value'=>'LAG1']]];
+    $projection=\Modules\NetworkTopology\Topology\PhysicalPortLayout::project($ports,$p);
+    check($projection!==null && count($projection['slots'])===$copper+$combo+$sfp+(int)$oobm,'P8 projected slot count');
+    check($projection['slots'][0]['port']===$ports[0],'P8 preserves neighbor evidence');
+    check($projection['unmapped']===[end($ports)],'P8 logical port preserved');
+    $bad=$fixture;$bad['sysdescr']='Unknown switch';
+    check(PhysicalModelRegistry::resolve($bad,[],$catalog)===null,'P8 reject wrong description');
+    $bad=$fixture;$bad['partial']['sysobjectid']='1.3.6.1.4.1.32473.1';
+    check(PhysicalModelRegistry::resolve($bad,[],$catalog)===null,'P8 reject wrong OID');
+    $bad=$fixture;$bad['conflict']=true;
+    check(PhysicalModelRegistry::resolve($bad,[],$catalog)===null,'P8 reject conflicting identity');
+}
 echo "PhysicalModelRegistryTest PASS\n";
