@@ -29,6 +29,7 @@ final class PhysicalModelRegistry {
             $matches[] = ['id'=>$rule['id'],'vendor'=>$rule['vendor'],'model'=>$rule['model'],
                 'sysobjectid'=>$rule['oid'],'recognition'=>'snmp_sysdescr',
                 'geometry_verified'=>false,'port_mapping_verified'=>false];
+            if (isset($rule['device_type'])) $matches[count($matches)-1]['device_type'] = $rule['device_type'];
         }
         return count($matches) === 1 ? $matches[0] : null;
     }
