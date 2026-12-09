@@ -465,7 +465,7 @@ class NetworkTopologyData extends NetworkTopologyController {
             'selectInterfaces'      => ['ip', 'type', 'main', 'available', 'errors_from', 'error'],
             'selectParentTemplates' => ['name'],
             'selectInventory'       => ['location_lat', 'location_lon', 'location', 'macaddress_a', 'macaddress_b'],
-            'selectTags'            => ['tag', 'value'],
+            'selectTags'            => ['tag', 'value', 'automatic'],
             // Fuer das {$NT_PARENT}-Macro (Traeger-Beziehung als Macro statt Tag,
             // damit sie per Template/LLD massenhaft setzbar ist — eine VM je
             // Host braucht so keinen einzelnen nt:parent-Tag).
@@ -877,7 +877,7 @@ class NetworkTopologyData extends NetworkTopologyController {
            && count($groupids) === 1
         ) {
             $fdb_items = API::Item()->get([
-                'output'    => ['hostid', 'key_', 'lastclock', 'lastvalue', 'status', 'state'],
+                'output'    => ['hostid', 'key_', 'lastclock', 'lastvalue', 'status', 'state', 'type', 'templateid'],
                 'hostids'   => $hostids,
                 'filter'    => ['key_' => [
                     'nt.fdb.dot1d', 'nt.fdb.dot1q',
