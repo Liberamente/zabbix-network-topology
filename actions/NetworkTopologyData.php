@@ -407,6 +407,17 @@ class NetworkTopologyData extends NetworkTopologyController {
             $cache_parts[] = $pilotScope;
         }
 
+        // Separate P8 gate; never inherit the global LLDP Port-ID switch.
+        $neighborPilotProxy = PortIdPilotScope::mode(
+            '', (string) (getenv('NT_NEIGHBOR_PILOT_GROUP_ID') ?: ''),
+            (string) (getenv('NT_NEIGHBOR_PILOT_PROXY_ID') ?: ''),
+            $groupids, $host_mode
+        );
+        if ($neighborPilotProxy !== null) {
+            $cache_parts[] = 'neighbor_pilot';
+            $cache_parts[] = $neighborPilotProxy;
+        }
+
         // Response-Cache. Der Schluessel ist user- UND gruppengebunden (das
         // Scoping macht NtCache); ohne APCu ist der Aufruf ein No-Op und alles
         // laeuft wie bisher.
@@ -837,6 +848,15 @@ class NetworkTopologyData extends NetworkTopologyController {
                 ]],
                 'monitored' => true,
             ]);
+            if (is_array($fdb_items)) {
+                $fdb_items = array_values(array_filter($fdb_items,
+                    static function (array $item) use ($hosts, $neighborPilotProxy): bool {
+                        if (($item['key_'] ?? '') !== 'nt.neighbors.snapshot') return true;
+                        $hid = (string) ($item['hostid'] ?? '');
+                        return $neighborPilotProxy !== null && isset($hosts[$hid])
+                            && (string) ($hosts[$hid]['proxyid'] ?? '0') === $neighborPilotProxy;
+                    }));
+            }
             // WLAN association comes before FDB inference: never describe an
             // associated wireless client as a direct copper switch link.
             // Only read items of the already visible hosts in this group.
@@ -962,7 +982,7 @@ class NetworkTopologyData extends NetworkTopologyController {
                 $fdbDiagnostics = null;
                 $edges = AutoFdbEdges::append($hosts, $fdb_items, $caps, $edges,
                     $host_uplink, $metrics, time(), $fdbDiagnostics,
-                    is_array($ifTypeItems) ? $ifTypeItems : []);
+                    is_array($ifTypeItems) ? $ifTypeItems : [], $neighborPilotProxy);
 
                 // Opt-in once per group/proxy, not once per phone or endpoint.
                 // We already have group-scoped host tags and FDB switch IDs:
