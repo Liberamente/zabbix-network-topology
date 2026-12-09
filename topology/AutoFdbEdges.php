@@ -55,7 +55,7 @@ final class AutoFdbEdges {
             if ($value === '') {
                 continue;
             }
-            if ($key === 'nt.arp') {
+            if (in_array($key, ['nt.arp', 'nt.neighbors.snapshot'], true)) {
                 $arpRows[] = $it;
             } elseif (in_array($key, [
                 'nt.wifi.zd.ap.1', 'nt.wifi.zd.ap.3', 'nt.wifi.zd.ap.10'
@@ -400,7 +400,22 @@ final class AutoFdbEdges {
         foreach ($arpRows as $row) {
             $router = (string) ($row['hostid'] ?? '');
             $proxy = (string) ($hosts[$router]['proxyid'] ?? '0');
-            if ($proxy === '0' || !self::fresh((int) ($row['lastclock'] ?? 0), $now)) {
+            if ($proxy === '0' || $proxy === '' || !self::fresh((int) ($row['lastclock'] ?? 0), $now)
+                    || (string) ($row['status'] ?? '0') !== '0'
+                    || (string) ($row['state'] ?? '0') !== '0') {
+                continue;
+            }
+            if (($row['key_'] ?? '') === 'nt.neighbors.snapshot') {
+                $snapshot = self::neighborSnapshot($row, $now);
+                if ($snapshot === null) continue;
+                foreach ($snapshot['neighbors'] as $entry) {
+                    $ip = $entry['ip'];
+                    if (isset($ips[$proxy][$ip]) && count($ips[$proxy][$ip]) === 1) {
+                        $macsByIp[$proxy][$ip][$entry['mac']] = true;
+                    }
+                }
+                // Local interface identity is deliberately not consumed until
+                // the collector owner is explicitly bound to its proxy role.
                 continue;
             }
             foreach (FdbParser::lines((string) ($row['lastvalue'] ?? '')) as [$oid, $val]) {
@@ -477,6 +492,44 @@ final class AutoFdbEdges {
             }
         }
         return $result;
+    }
+
+    /** Validate bounded, fresh, typed collector data; no global lookups. */
+    private static function neighborSnapshot(array $row, int $now): ?array {
+        $raw = $row['lastvalue'] ?? '';
+        if (!is_string($raw) || strlen($raw) > 65536) return null;
+        $data = json_decode($raw, true, 16);
+        if (!is_array($data) || ($data['schema_version'] ?? null) !== 1
+                || !is_int($data['generated_at'] ?? null)
+                || !self::fresh($data['generated_at'], $now)
+                || abs($data['generated_at'] - (int) ($row['lastclock'] ?? 0)) > 300) return null;
+        $out = ['neighbors' => [], 'local_interfaces' => []];
+        foreach ($out as $key => $_) {
+            if (!is_array($data[$key] ?? null) || count($data[$key]) > 4096) return null;
+            foreach ($data[$key] as $entry) {
+                if (!is_array($entry) || !is_string($entry['ip'] ?? null)
+                        || !filter_var($entry['ip'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+                        || !is_string($entry['mac'] ?? null)
+                        || !preg_match('/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/iD', $entry['mac'])
+                        || !is_string($entry['interface'] ?? null)
+                        || !preg_match('/^[a-zA-Z0-9_.:-]{1,64}$/D', $entry['interface'])) continue;
+                $macs = self::parseMacs($entry['mac']);
+                if (count($macs) !== 1) continue;
+                $first = (int) explode('.', $entry['ip'])[0];
+                if ($first === 0 || $first === 127 || $first >= 224
+                        || strpos($entry['ip'], '169.254.') === 0) continue;
+                if ($key === 'neighbors') {
+                    $states = $entry['state'] ?? null;
+                    if (!is_array($states) || !$states) continue;
+                    foreach ($states as $state) {
+                        if (!is_string($state) || !in_array($state,
+                            ['REACHABLE', 'STALE', 'DELAY', 'PROBE', 'PERMANENT'], true)) continue 2;
+                    }
+                }
+                $out[$key][] = ['ip' => $entry['ip'], 'mac' => $macs[0]];
+            }
+        }
+        return $out;
     }
 
     /** Parse MACs only from explicit MAC-shaped tokens, never ordinary LLDP names. */
