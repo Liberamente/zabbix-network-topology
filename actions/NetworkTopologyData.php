@@ -1155,6 +1155,38 @@ class NetworkTopologyData extends NetworkTopologyController {
         // Knoten-Zusammenbau ausgelagert nach topology/NodeBuilder.php (§6).
         // Die Buendel von MetricExtractor und HostTagParser gehen UNENTPACKT
         // durch — genau deshalb sind es fuenf Parameter und nicht 23.
+        // Pilot-only descriptive classification; never feeds edge inference.
+        // Match direct numeric SNMP identity and honor the existing static
+        // heartbeat policy, not the freshness policy for neighbor tables.
+        $hardwareTypes = [];
+        if ($neighborPilotProxy !== null) {
+            $eligible = PortIdPilotScope::eligibleHosts($hosts, $neighborPilotProxy);
+            if ($eligible) {
+                $identityRows = API::Item()->get([
+                    'output'=>['hostid','key_','type','status','state','lastvalue','lastclock','delay','snmp_oid'],
+                    'selectPreprocessing'=>['type','params'],
+                    'hostids'=>array_keys($eligible), 'monitored'=>true,
+                    'filter'=>['type'=>[20]],
+                    'search'=>['key_'=>['system.objectid','sysObjectID','system.descr','sysDescr','entPhysicalClass','entPhysicalHardwareRev','entPhysicalMfgName','entPhysicalModelName','nt.entity.','system.hw.model','system.hw.version']],
+                    'searchByAny'=>true, 'startSearch'=>true, 'limit'=>10001
+                ]);
+                if (is_array($identityRows) && count($identityRows) <= 10000) {
+                    $byHost = [];
+                    foreach ($identityRows as $item) {
+                        $id = (string) ($item['hostid'] ?? '');
+                        if (isset($eligible[$id])) $byHost[$id][] = $item;
+                    }
+                    $rules = PhysicalModelCatalog::identityRules();
+                    $now = time();
+                    foreach ($byHost as $id => $items) {
+                        $evidence = \Modules\NetworkTopology\Topology\PhysicalDeviceIdentity::evidence($items, (string) $id, $now);
+                        $recognized = \Modules\NetworkTopology\Topology\PhysicalModelRegistry::recognize($evidence, $rules);
+                        if (($recognized['device_type'] ?? '') === 'switch') $hardwareTypes[$id] = 'switch';
+                    }
+                }
+            }
+        }
+        $neighborDiagnostics['hardware_switches_recognized'] = count($hardwareTypes);
         $built = NodeBuilder::build(
             $hosts,
             $metrics,
@@ -1174,6 +1206,7 @@ class NetworkTopologyData extends NetworkTopologyController {
                 'lldp_quality'       => $lldp_quality,
                 'lldp_host_caps'     => $lldp_host_caps,
                 'lldp_speakers'      => $lldp_speakers,
+                'hardware_types'      => $hardwareTypes,
                 'items_show'         => $items_show,
                 'show_item_per_host' => $show_item_per_host,
                 'primary_ip_cache'   => $primary_ip_cache,
