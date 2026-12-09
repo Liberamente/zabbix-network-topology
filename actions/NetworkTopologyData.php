@@ -614,6 +614,9 @@ class NetworkTopologyData extends NetworkTopologyController {
         // Zusicherung fest.
         $metrics         = [];
         $host_last_seen  = [];
+        // P8: separate fresh discovery input, leaving the legacy map intact.
+        $neighborFreshItems = [];
+        $neighborNow = time();
         $this->item_zahl = 0;
 
         foreach (array_chunk($hostids, self::HOSTS_PER_ITEM_CHUNK) as $chunk_hostids) {
@@ -737,6 +740,19 @@ class NetworkTopologyData extends NetworkTopologyController {
                 $item['lastvalue'] = $lv['values'][$iid] ?? null;
             }
             unset($item);
+            if ($neighborPilotProxy !== null) {
+                foreach ($chunk as $iid => $item) {
+                    $hid = (string) $item['hostid'];
+                    $key = (string) $item['key_'];
+                    $ts = (int) ($lv['clocks'][$iid] ?? 0);
+                    if ((string) ($hosts[$hid]['proxyid'] ?? '0') !== $neighborPilotProxy
+                            || $ts <= 0 || $ts > $neighborNow + 60 || $neighborNow - $ts > 14400
+                            || !preg_match('/^(?:lldpRem(?:SysName|PortId|PortDesc|ChassisId|SysCapEnabled|SysDesc)|cdpCacheDevice(?:Id|Port))\[/D', $key)) {
+                        continue;
+                    }
+                    $neighborFreshItems[$iid] = $item;
+                }
+            }
 
             // ── 4. Eindampfen und das Stueck FREIGEBEN ────────────────────
             // Das unset() ist der ganze Zweck der Uebung: ohne es liegen am
@@ -793,6 +809,19 @@ class NetworkTopologyData extends NetworkTopologyController {
                               $metrics['port_status'] ?? [],
                               $metrics['port_uptime'] ?? []);
         $edges          = $lldp['edges'];
+        $neighborFreshEdges = [];
+        if ($neighborPilotProxy !== null && $neighborFreshItems) {
+            $freshMetrics = MetricExtractor::extract($neighborFreshItems);
+            $freshDiscovery = LldpEdgeBuilder::build(
+                PortIdPilotScope::eligibleHosts($hosts, $neighborPilotProxy),
+                $freshMetrics['lldp_raw'], $freshMetrics['lldp_ports'], [], [],
+                $freshMetrics['lldp_meta'] ?? [], [], [],
+                $metrics['port_names'] ?? []
+            );
+            $neighborFreshEdges = $freshDiscovery['edges'];
+            unset($freshMetrics, $freshDiscovery);
+        }
+        unset($neighborFreshItems);
         // ── 5a0. ERKLAERTE UPLINKS (nt:uplink-Tag) ────────────────────────
         // Geraete ohne Nachbarprotokoll — USV, PDU, Drucker — haengen an einem
         // Port, den nur der Admin kennt. Das Tag traegt ihn nach, und weil die
@@ -982,7 +1011,8 @@ class NetworkTopologyData extends NetworkTopologyController {
                 $fdbDiagnostics = null;
                 $edges = AutoFdbEdges::append($hosts, $fdb_items, $caps, $edges,
                     $host_uplink, $metrics, time(), $fdbDiagnostics,
-                    is_array($ifTypeItems) ? $ifTypeItems : [], $neighborPilotProxy);
+                    is_array($ifTypeItems) ? $ifTypeItems : [], $neighborPilotProxy,
+                    $neighborFreshEdges);
 
                 // Opt-in once per group/proxy, not once per phone or endpoint.
                 // We already have group-scoped host tags and FDB switch IDs:
