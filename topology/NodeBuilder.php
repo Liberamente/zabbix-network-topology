@@ -99,7 +99,10 @@ final class NodeBuilder {
             $detected_type = HostMetadata::deviceType($h['host'], $tpls);
             if ($detected_type === 'server') {
                 $from_caps = HostMetadata::typeFromCaps($lldp_host_caps[$hid] ?? []);
-                if ($from_caps !== '') {
+                if (($context['hardware_types'][$hid] ?? '') === 'switch' && $from_caps === '') {
+                    $detected_type = 'switch';
+                }
+                elseif ($from_caps !== '') {
                     $detected_type = $from_caps;
                 }
                 elseif (isset($lldp_speakers[$hid])) {
