@@ -10,6 +10,10 @@ final class PhysicalModelCatalog {
     public static function identityRules(): array {
         return [
             ['id'=>'cudy-gs2028ps4','vendor'=>'Cudy','model'=>'GS2028PS4-400W','oid'=>'1.3.6.1.4.1.27282.1.1','pattern'=>'~^GS2028PS4-400W$~iD'],
+            ['id'=>'hp-j9726a','vendor'=>'HP','model'=>'J9726A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.152','pattern'=>'~^HP J9726A 2920-24G Switch(?:,|$)~i'],
+            ['id'=>'hp-j9728a','vendor'=>'HP','model'=>'J9728A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.154','pattern'=>'~^HP J9728A 2920-48G Switch(?:,|$)~i'],
+            ['id'=>'netgear-gs728tpv2','vendor'=>'NETGEAR','model'=>'GS728TPv2','oid'=>'1.3.6.1.4.1.4526.100.4.48','pattern'=>'~^NETGEAR 24-Port Gigabit PoE[+] Smart Managed Pro Switch with 4 SFP Ports [(]GS728TPv2[)](?:,|$)~i'],
+            ['id'=>'netgear-gs752tpp','vendor'=>'NETGEAR','model'=>'GS752TPP','oid'=>'1.3.6.1.4.1.4526.100.4.51','pattern'=>'~^NETGEAR 48-Port Gigabit PoE[+] Smart Managed Pro Switch with 4 SFP Ports [(]GS752TPP[)](?:,|$)~i'],
             ['id'=>'hp-j9729a','vendor'=>'HP','model'=>'J9729A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.155','pattern'=>'~^HP J9729A 2920-48G-POE[+] Switch(?:,|$)~i'],
             ['id'=>'hp-j9775a','vendor'=>'HP','model'=>'J9775A','oid'=>'1.3.6.1.4.1.11.2.3.7.11.139','pattern'=>'~^HP J9775A 2530-48G Switch(?:,|$)~i'],
             ['id'=>'mikrotik-crs309','vendor'=>'MikroTik','model'=>'CRS309-1G-8S+','oid'=>'1.3.6.1.4.1.14988.1','pattern'=>'~^RouterOS CRS309-1G-8S[+]$~iD'],
@@ -61,6 +65,10 @@ final class PhysicalModelCatalog {
         // Connector counts and exact interface aliases; row/column coordinates
         // are schematic until each hardware revision is field-validated.
         $definitions = [
+            'hp-j9726a'=>[20, 4, 'combo', '', true],
+            'hp-j9728a'=>[44, 4, 'combo', '', true],
+            'netgear-gs728tpv2'=>[24, 4, 'sfp', 'GigabitEthernet', false],
+            'netgear-gs752tpp'=>[48, 4, 'sfp', 'GigabitEthernet', false],
             'hp-j9729a'=>[44, 4, 'combo', '', true],
             'hp-j9775a'=>[48, 4, 'sfp', '', false],
             'aruba-jl261a'=>[24, 4, 'sfp', '', false],
@@ -82,12 +90,18 @@ final class PhysicalModelCatalog {
                     'column'=>intdiv($copper + $uplinks, 2) + 1,
                     'if_names'=>['oobm0']];
             }
+            $sources = [
+                'hp-j9726a'=>'HPE Aruba 2920 QuickSpecs c04111401; provisional schematic, 20 copper + 4 combo + OOBM; rear modules excluded',
+                'hp-j9728a'=>'HPE Aruba 2920 QuickSpecs c04111401; provisional schematic, 44 copper + 4 combo + OOBM; rear modules excluded',
+                'netgear-gs728tpv2'=>'https://www.netgear.com/images/datasheet/switches/GS728TPv2_GS728TPPv2_GS752TPv2_GS752TPP.pdf ; provisional schematic, 24 copper + 4 dedicated SFP',
+                'netgear-gs752tpp'=>'https://www.netgear.com/images/datasheet/switches/GS728TPv2_GS728TPPv2_GS752TPv2_GS752TPP.pdf ; provisional schematic, 48 copper + 4 dedicated SFP'
+            ];
             $profiles[] = [
                 'id'=>$rule['id'],'tag_only'=>true,'validated'=>false,
                 'automatic_sysdescr_pattern'=>$rule['pattern'],
                 'identity'=>['vendor'=>$rule['vendor'],'model'=>$rule['model'],
                     'sysobjectid'=>$rule['oid']],
-                'source'=>'Provisional schematic; manufacturer model specifications and explicit IF-MIB aliases; exact placement pending verification',
+                'source'=>$sources[$rule['id']] ?? 'Provisional schematic; manufacturer model specifications and explicit IF-MIB aliases; exact placement pending verification',
                 'slots'=>$slots
             ];
         }
