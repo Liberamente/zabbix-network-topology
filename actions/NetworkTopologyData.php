@@ -882,7 +882,7 @@ class NetworkTopologyData extends NetworkTopologyController {
                 'filter'    => ['key_' => [
                     'nt.fdb.dot1d', 'nt.fdb.dot1q',
                     'nt.fdb.baseport', 'nt.fdb.ifname', 'nt.arp',
-                    'nt.neighbors.snapshot',
+                    'nt.neighbors.snapshot', 'nt.arp.ipmib.physaddress', 'nt.arp.ipmib.type', 'nt.arp.ipmib.state',
                     'nt.wifi.zd.ap.1', 'nt.wifi.zd.ap.3', 'nt.wifi.zd.ap.10',
                 ]],
                 'monitored' => true,
@@ -890,7 +890,7 @@ class NetworkTopologyData extends NetworkTopologyController {
             if (is_array($fdb_items)) {
                 $fdb_items = array_values(array_filter($fdb_items,
                     static function (array $item) use ($hosts, $neighborPilotProxy): bool {
-                        if (($item['key_'] ?? '') !== 'nt.neighbors.snapshot') return true;
+                        if (!in_array(($item['key_'] ?? ''), ['nt.neighbors.snapshot', 'nt.arp.ipmib.physaddress', 'nt.arp.ipmib.type', 'nt.arp.ipmib.state'], true)) return true;
                         $hid = (string) ($item['hostid'] ?? '');
                         return $neighborPilotProxy !== null && isset($hosts[$hid])
                             && (string) ($hosts[$hid]['proxyid'] ?? '0') === $neighborPilotProxy;
@@ -911,7 +911,7 @@ class NetworkTopologyData extends NetworkTopologyController {
             ]);
             if (is_array($wifi_items) && $wifi_items) {
                 $edges = AutoWifiEdges::append($hosts, $wifi_items,
-                    is_array($fdb_items) ? $fdb_items : [], $edges, $host_uplink, time());
+                    is_array($fdb_items) ? $fdb_items : [], $edges, $host_uplink, time(), $neighborPilotProxy);
             }
             if (is_array($fdb_items) && $fdb_items) {
                 $fdb_switches = [];
