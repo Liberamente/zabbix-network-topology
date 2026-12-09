@@ -115,6 +115,7 @@ final class AutoFdbEdges {
         $ports = $lldp['ports'];
         $known = $lldp['known'];
 
+        $transitPeers = [];
         // All current LLDP switch-to-switch edges are uplinks as well, even
         // when a neighbor's capability bits were incomplete.
         foreach ($edges as $edge) {
@@ -129,6 +130,7 @@ final class AutoFdbEdges {
                 continue;
             }
             foreach ([$src, $dst] as $hid) {
+                $peer = $hid === $src ? $dst : $src;
                 // Preserve the LLDP label and also resolve the local ifIndex.
                 $label = (string) ($edge['ports'][$hid] ?? '');
                 if ($label !== '') {
@@ -138,6 +140,7 @@ final class AutoFdbEdges {
                     $resolved = self::resolveTransitLabel($label, $ifNames[$hid] ?? []);
                     if ($resolved !== null) {
                         $ports[$hid][$resolved] = true;
+                        $transitPeers[$hid][$resolved][$peer] = true;
                     }
                 }
 
@@ -145,6 +148,7 @@ final class AutoFdbEdges {
                 if ($idx !== '' && isset($ifNames[$hid][$idx])) {
                     $canonical = $ifNames[$hid][$idx];
                     $ports[$hid][$canonical] = true;
+                    $transitPeers[$hid][$canonical][$peer] = true;
                 }
             }
         }
@@ -211,6 +215,14 @@ final class AutoFdbEdges {
                 // Search within this topology only, and only through the same
                 // nonzero proxy. Prevent MAC reuse across managed clients.
                 $validHits = [];
+                $observed = [];
+                foreach ($byMac[$mac] as $hit) {
+                    $sw = (string) $hit['hostid'];
+                    if (self::sameProxy($hosts[$hid], $hosts[$sw] ?? [])) {
+                        $observed[$sw][(string) $hit['port']] = true;
+                    }
+                }
+                $endpointKnown = $known;
                 foreach ($byMac[$mac] as $hit) {
                     $sw = (string) $hit['hostid'];
                     if (!self::sameProxy($hosts[$hid], $hosts[$sw] ?? [])) {
@@ -224,18 +236,36 @@ final class AutoFdbEdges {
                         continue;
                     }
                     if (!isset($known[$sw])) {
-                        self::reject($diagnostics, 'unclassified_switch');
-                        // An unclassified switch may hide an actual access
-                        // port; never declare the single known candidate safe.
-                        $ambiguous = true;
-                        break;
+                        // Only an endpoint-specific terminal candidate, never
+                        // switch-wide access classification. Require a known
+                        // neighbor whose observation points back to this switch.
+                        $supported = false;
+                        foreach ($observed as $upstream => $seenPorts) {
+                            if ((string) $upstream === $sw || !isset($known[$upstream])) continue;
+                            foreach ($seenPorts as $seenPort => $_seen) {
+                                $peers = $transitPeers[$upstream][$seenPort] ?? [];
+                                if (count($peers) !== 1 || !isset($peers[$sw])) continue;
+                                foreach ($transitPeers[$sw] ?? [] as $backPort => $backPeers) {
+                                    if ((string) $backPort !== (string) $hit['port']
+                                            && count($backPeers) === 1 && isset($backPeers[$upstream])) {
+                                        $supported = true;
+                                    }
+                                }
+                            }
+                        }
+                        if (!$supported) {
+                            self::reject($diagnostics, 'unclassified_switch');
+                            $ambiguous = true;
+                            break;
+                        }
+                        $endpointKnown[$sw] = true;
                     }
                     $validHits[] = $hit;
                 }
                 if ($ambiguous || !$validHits) {
                     continue;
                 }
-                $res = FdbResolver::locate($mac, $validHits, $ports, $known);
+                $res = FdbResolver::locate($mac, $validHits, $ports, $endpointKnown);
                 if ($res['status'] !== 'access' || count($res['access']) !== 1) {
                     self::reject($diagnostics, $res['status']);
                     if ($res['status'] === 'ambiguous') {
