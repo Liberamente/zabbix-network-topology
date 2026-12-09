@@ -440,6 +440,71 @@ $numericDuplicate[]=row('11','nt.fdb.ifname',
 t('P8: duplicate numeric ifName rejected',
     count(runCase($p8Hosts,$numericDuplicate,$p8Caps,$numericLink,[],[],[],'100',$numericLink)),1);
 
+// A designated proxy collector may identify its own LAN, not arbitrary hosts.
+$lanHosts = $p8Hosts;
+unset($lanHosts['13']);
+$lanHosts['14']['interfaces'] = [['ip'=>'127.0.0.1']];
+$lanHosts['14']['tags'] = [['tag'=>'categoria','value'=>'proxy','automatic'=>'0']];
+$lanHosts['14']['parentTemplates'] = [
+    ['name'=>'Network Topology - Proxy Neighbors by Zabbix agent active']];
+$lanSnapshot = ['schema_version'=>1,'generated_at'=>$now-30,
+    'local_interfaces'=>[['ip'=>'192.0.2.9','mac'=>'02:10:20:30:40:50','interface'=>'lan0']],
+    'neighbors'=>[]];
+$lanRow = row('14','nt.neighbors.snapshot',json_encode($lanSnapshot))
+    + ['type'=>'7','templateid'=>'900'];
+$lanRows = array_slice($p8Rows,0,-1);
+$lanRows[] = $lanRow;
+$lanResult = runCase($lanHosts,$lanRows,$p8Caps,$p8Link,[],[],[],'100',$p8Link);
+t('P8 LAN: authorized loopback reporter gets one inferred edge',count($lanResult),2);
+t('P8 LAN: terminal identity and evidence',
+    [(string)($lanResult[1]['to']??''),(string)($lanResult[1]['from']??''),
+    $lanResult[1]['ports']['12']??null,$lanResult[1]['confirmed']??null],
+    ['14','12','GigabitEthernet3',false]);
+$lanIdentity = static fn($h,$r,$p='100') =>
+    AutoFdbEdges::macsByHost($h,$r,$now,[],$p)['14']??[];
+t('P8 LAN: default off',$lanIdentity($lanHosts,[$lanRow],null),[]);
+t('P8 LAN: other pilot proxy',$lanIdentity($lanHosts,[$lanRow],'200'),[]);
+$badHosts=$lanHosts;
+$badHosts['14']['tags']=[];
+t('P8 LAN: untagged reporter',$lanIdentity($badHosts,[$lanRow]),[]);
+$badHosts=$lanHosts;
+$badHosts['14']['tags'][0]['automatic']='1';
+t('P8 LAN: automatic tag rejected',$lanIdentity($badHosts,[$lanRow]),[]);
+$badHosts=$lanHosts;
+$badHosts['14']['parentTemplates']=[];
+t('P8 LAN: missing collector template',$lanIdentity($badHosts,[$lanRow]),[]);
+$badHosts=$lanHosts;
+$badHosts['15']=$lanHosts['14'];
+t('P8 LAN: duplicate designated reporter',$lanIdentity($badHosts,[$lanRow]),[]);
+$badHosts=$lanHosts;
+$badHosts['15']=['proxyid'=>'100','interfaces'=>[['ip'=>'192.0.2.9']]];
+t('P8 LAN: IP already owned',$lanIdentity($badHosts,[$lanRow]),[]);
+$badHosts=$lanHosts;
+$badHosts['15']=['proxyid'=>'100','inventory'=>['macaddress_a'=>'02:10:20:30:40:50']];
+t('P8 LAN: MAC already owned',$lanIdentity($badHosts,[$lanRow]),[]);
+$badRow=$lanRow;
+$badRow['templateid']='0';
+t('P8 LAN: non-inherited item',$lanIdentity($lanHosts,[$badRow]),[]);
+$badRow=$lanRow;
+$badRow['type']='0';
+t('P8 LAN: non-active item',$lanIdentity($lanHosts,[$badRow]),[]);
+$badRow=$lanRow;
+$badRow['lastclock']=$now-2000;
+t('P8 LAN: stale snapshot',$lanIdentity($lanHosts,[$badRow]),[]);
+$conflictRow=row('11','nt.arp',
+    '.1.3.6.1.2.1.4.22.1.2.1.192.0.2.9 = Hex-STRING: 02 10 20 30 40 51');
+t('P8 LAN: conflicting ARP',$lanIdentity($lanHosts,[$lanRow,$conflictRow]),[]);
+$badHosts=$lanHosts;
+$badHosts['14']['inventory']=['macaddress_a'=>'02:10:20:30:40:51'];
+t('P8 LAN: preserve conflicting existing identity',
+    $lanIdentity($badHosts,[$lanRow]),['02:10:20:30:40:51'=>true]);
+$multiLan=$lanSnapshot;
+$multiLan['local_interfaces'][]=['ip'=>'192.0.2.10','mac'=>'02:10:20:30:40:51','interface'=>'lan1'];
+$badRow=$lanRow;
+$badRow['lastvalue']=json_encode($multiLan);
+t('P8 LAN: multiple local interfaces deferred',$lanIdentity($lanHosts,[$badRow]),[]);
+t('P8 LAN: duplicate snapshot rejected',$lanIdentity($lanHosts,[$lanRow,$lanRow]),[]);
+
 if ($failed) {
     fwrite(STDERR,"FAILURES: $failed\n");
     exit(1);
