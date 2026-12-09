@@ -38,7 +38,7 @@ final class AutoFdbEdges {
     public static function append(array $hosts, array $walkItems, array $capItems,
             array $edges, array $manualUplinks, array $metrics, int $now,
             ?array &$diagnostics = null, array $ifTypeItems = [],
-            ?string $neighborPilotProxy = null): array {
+            ?string $neighborPilotProxy = null, array $neighborFreshEdges = []): array {
         $diagnostics = ['added' => 0, 'transit_copies_ignored' => 0, 'rejected' => []];
         $walks = [];
         $arpRows = [];
@@ -121,6 +121,39 @@ final class AutoFdbEdges {
         $known = $lldp['known'];
 
         $transitPeers = [];
+        // Preserve the legacy exclusion map. New aliases and peer evidence
+        // come only from the independently rebuilt fresh discovery graph.
+        $freshPorts = [];
+        foreach ($neighborFreshEdges as $edge) {
+            $src = (string) ($edge['from'] ?? '');
+            $dst = (string) ($edge['to'] ?? '');
+            $sources = $edge['src'] ?? [];
+            if ($neighborPilotProxy === null || !isset($byHost[$src], $byHost[$dst])
+                    || $src === $dst || !self::sameProxy($hosts[$src], $hosts[$dst])
+                    || (string) ($hosts[$src]['proxyid'] ?? '0') !== $neighborPilotProxy
+                    || !is_array($sources)
+                    || (!in_array('lldp', $sources, true) && !in_array('cdp', $sources, true))) continue;
+            $resolvedEnds = [];
+            foreach ([$src, $dst] as $hid) {
+                $label = (string) ($edge['ports'][$hid] ?? '');
+                $idx = (string) ($edge['port_idx'][$hid] ?? '');
+                $resolved = self::resolveTransitLabel($label, $ifNames[$hid] ?? []);
+                if ($idx !== '' && isset($ifNames[$hid][$idx])) {
+                    $indexed = (string) $ifNames[$hid][$idx];
+                    if ($resolved !== null && $resolved !== $indexed) continue;
+                    if ($label !== '' && !ctype_digit($label) && $resolved === null) continue;
+                    $resolved = self::resolveTransitLabel($indexed, $ifNames[$hid]);
+                }
+                if ($resolved !== null) $resolvedEnds[$hid] = $resolved;
+            }
+            if (!isset($resolvedEnds[$src], $resolvedEnds[$dst])) continue;
+            foreach ([$src, $dst] as $hid) {
+                $peer = $hid === $src ? $dst : $src;
+                $port = $resolvedEnds[$hid];
+                $transitPeers[$hid][$port][$peer] = true;
+                $freshPorts[$hid][$port] = true;
+            }
+        }
         // All current LLDP switch-to-switch edges are uplinks as well, even
         // when a neighbor's capability bits were incomplete.
         foreach ($edges as $edge) {
@@ -140,23 +173,20 @@ final class AutoFdbEdges {
                 $label = (string) ($edge['ports'][$hid] ?? '');
                 if ($label !== '') {
                     $ports[$hid][$label] = true;
-                    // A remote textual label can differ from IF-MIB spelling.
-                    // Never guess a numeric port or choose among duplicate names.
-                    $resolved = self::resolveTransitLabel($label, $ifNames[$hid] ?? []);
-                    if ($resolved !== null && $neighborPilotProxy !== null
-                            && (string) ($hosts[$hid]['proxyid'] ?? '0') === $neighborPilotProxy) {
-                        $ports[$hid][$resolved] = true;
-                        $transitPeers[$hid][$resolved][$peer] = true;
-                    }
+
                 }
 
                 $idx = (string) ($edge['port_idx'][$hid] ?? '');
                 if ($idx !== '' && isset($ifNames[$hid][$idx])) {
                     $canonical = $ifNames[$hid][$idx];
                     $ports[$hid][$canonical] = true;
-                    $transitPeers[$hid][$canonical][$peer] = true;
+
                 }
             }
+        }
+
+        foreach ($freshPorts as $hid => $labels) {
+            foreach ($labels as $label => $_) $ports[$hid][$label] = true;
         }
 
         // IF-MIB types are independent of vendor-specific port naming.
