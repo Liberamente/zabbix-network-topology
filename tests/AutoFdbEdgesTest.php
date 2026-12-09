@@ -412,6 +412,34 @@ $p8Broken[0]['port_idx']['12']='24';
 t('P8: conflicting remote label and ifIndex rejected',
     count(runCase($p8Hosts,$p8Rows,$p8Caps,$p8Link,[],[],[],'100',$p8Broken)),1);
 
+// Numeric local IF-MIB names are valid only with explicit consistent index.
+$numericRows = $p8Rows;
+$numericRows[] = row('11','nt.fdb.ifname',
+    '.1.3.6.1.2.1.31.1.1.1.1.3 = STRING: "3"' . "\n" .
+    '.1.3.6.1.2.1.31.1.1.1.1.24 = STRING: "24"', $now-1);
+$numericLink = $p8Link;
+$numericLink[0]['ports']['11']='24';
+$numericLink[0]['port_idx']['11']='24';
+$numericResult = runCase($p8Hosts,$numericRows,$p8Caps,$numericLink,[],[],[],'100',$numericLink);
+t('P8: indexed numeric IF-MIB transit reconciles terminal',count($numericResult),2);
+t('P8: indexed numeric transit preserves inferred terminal port',
+    [(string)($numericResult[1]['from']??''),$numericResult[1]['ports']['12']??null,
+     $numericResult[1]['confirmed']??null],['12','GigabitEthernet3',false]);
+$numericMissing=$numericLink;
+unset($numericMissing[0]['port_idx']['11']);
+t('P8: bare numeric name cannot authorize transit',
+    count(runCase($p8Hosts,$numericRows,$p8Caps,$numericLink,[],[],[],'100',$numericMissing)),1);
+$numericConflict=$numericLink;
+$numericConflict[0]['ports']['11']='3';
+t('P8: conflicting numeric label rejected',
+    count(runCase($p8Hosts,$numericRows,$p8Caps,$numericLink,[],[],[],'100',$numericConflict)),1);
+$numericDuplicate=$numericRows;
+$numericDuplicate[]=row('11','nt.fdb.ifname',
+    '.1.3.6.1.2.1.31.1.1.1.1.3 = STRING: "24"' . "\n" .
+    '.1.3.6.1.2.1.31.1.1.1.1.24 = STRING: "24"', $now);
+t('P8: duplicate numeric ifName rejected',
+    count(runCase($p8Hosts,$numericDuplicate,$p8Caps,$numericLink,[],[],[],'100',$numericLink)),1);
+
 if ($failed) {
     fwrite(STDERR,"FAILURES: $failed\n");
     exit(1);
